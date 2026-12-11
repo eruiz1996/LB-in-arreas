@@ -8,7 +8,12 @@ import holidays
 from matplotlib.figure import Figure
 from tkcalendar import Calendar
 
-from lb_in_arreas import dias_habiles, obtener_tasas_banxico, obtener_tasas_sofr
+from lb_in_arreas import (
+    calcular_detalle,
+    feriados_del_periodo,
+    obtener_tasas_banxico,
+    obtener_tasas_sofr,
+)
 
 PALETA_TIIE = {
     "fondo": "#FFF9DF",
@@ -49,40 +54,6 @@ PALETA_SOFR = {
     "dec_calc": 9,
     "dec_tasa": 5,
 }
-
-
-def calcular(capital, inicio, final, margen, lookback, dec_calc, dec_tasa, feriados, obtener_tasas):
-    final_periodo = final - timedelta(days=1)
-    periodo = dias_habiles(inicio, final_periodo, feriados)
-    if not periodo:
-        raise ValueError("No hay días hábiles en el periodo.")
-
-    d_c = (final - inicio).days
-    d_b = len(periodo)
-
-    ventana_ini = inicio - timedelta(days=max(60, lookback * 3))
-    tasas_pub = obtener_tasas(ventana_ini, final_periodo)
-    fechas_tasas = sorted(tasas_pub)
-    indices = {f: i for i, f in enumerate(fechas_tasas)}
-
-    producto = 1.0
-    detalle = []
-    for i, dia in enumerate(periodo):
-        pos = indices.get(dia)
-        if pos is None or pos - lookback < 0:
-            raise ValueError("No se pudo desfasar con el lookback dado: faltan tasas.")
-        fecha_tas = fechas_tasas[pos - lookback]
-        R = tasas_pub[fecha_tas]
-        siguiente = periodo[i + 1] if i + 1 < len(periodo) else final
-        n_i = (siguiente - dia).days
-        factor = round(1 + R * n_i / 360.0, dec_calc)
-        producto *= factor
-        detalle.append((dia, fecha_tas, R, n_i, factor))
-
-    tasa_pct = round((producto - 1) * 360.0 / d_c * 100, dec_tasa)
-    tasa_final = round(tasa_pct + margen, dec_tasa)
-    intereses = capital * (tasa_final / 100.0) * d_c / 360.0
-    return d_b, d_c, tasa_pct, tasa_final, intereses, producto, detalle, final_periodo
 
 
 def latex_photo(tex, dpi=150):
@@ -240,6 +211,20 @@ class Pestana(tk.Frame):
         self.btn_copiar.grid(row=0, column=2, padx=(8, 10), pady=6, sticky="e")
         resaltado.grid_columnconfigure(1, weight=1)
 
+        marco_fer = tk.LabelFrame(
+            izq, text="Días feriados", font=("Segoe UI", 9, "bold"),
+            bg=p["fondo"], fg=p["acento_osc"], bd=1, relief="solid",
+        )
+        marco_fer.grid(row=fila_boton + 2, column=0, columnspan=3, sticky="we", padx=5, pady=(0, 6))
+        self.vars["feriados"] = tk.StringVar(
+            value="Pulsa «Calcular» para ver los feriados del periodo."
+        )
+        self.lbl_feriados = tk.Label(
+            marco_fer, textvariable=self.vars["feriados"], justify="left", anchor="w",
+            bg=p["fondo"], fg="#333333", wraplength=330, font=("Segoe UI", 9),
+        )
+        self.lbl_feriados.pack(anchor="w", fill="x", padx=8, pady=4)
+
         tk.Label(
             der, text="Detalle tasa", font=("Segoe UI", 14, "bold"),
             fg=p["acento"], bg=p["fondo"],
@@ -352,6 +337,14 @@ class Pestana(tk.Frame):
             lbl = tk.Label(self.panel_latex, image=foto, bg=self.p["fondo"])
             lbl.grid(sticky="w", pady=8)
 
+    def _actualizar_feriados(self, inicio, final):
+        lista = feriados_del_periodo(inicio, final, self._feriados)
+        if not lista:
+            self.vars["feriados"].set("En el periodo seleccionado no hay días inhábiles")
+            return
+        texto = "\n".join(f"{d.strftime('%d/%m/%Y')} — {nombre}" for d, nombre in lista)
+        self.vars["feriados"].set(texto)
+
     def on_calcular(self):
         p = self.p
         token = None
@@ -368,12 +361,20 @@ class Pestana(tk.Frame):
             capital = float(self.vars["capital"].get().replace(",", "").replace("$", ""))
             margen = float(self.vars["margen"].get())
             lookback = int(self.vars["lookback"].get())
-            obtener = (
-                (lambda a, b: obtener_tasas_banxico(a, b, token))
-                if self.con_token
-                else obtener_tasas_sofr
-            )
-            d_b, d_c, tasa, tasa_final, intereses, producto, detalle, final_periodo = calcular(
+        except ValueError as e:
+            messagebox.showerror("Error", str(e))
+            return
+
+        # Mostrar los dias feriados del periodo elegido (independiente del calculo).
+        self._actualizar_feriados(inicio, final)
+
+        obtener = (
+            (lambda a, b: obtener_tasas_banxico(a, b, token))
+            if self.con_token
+            else obtener_tasas_sofr
+        )
+        try:
+            res = calcular_detalle(
                 capital, inicio, final, margen, lookback, dec_calc, dec_tasa,
                 self._feriados, obtener,
             )
@@ -383,6 +384,15 @@ class Pestana(tk.Frame):
         except Exception as e:
             messagebox.showerror("Error", f"Fallo al consultar la API: {e}")
             return
+
+        d_b = res["d_b"]
+        d_c = res["d_c"]
+        tasa = res["tasa_pct"]
+        tasa_final = res["tasa_final"]
+        intereses = res["intereses"]
+        producto = res["producto"]
+        detalle = res["detalle"]
+        final_periodo = res["final_periodo"]
 
         self.intereses_texto = f"{intereses:,.2f}"
         self.lbl_intereses.config(text=f"${self.intereses_texto}")
@@ -491,11 +501,11 @@ class App(tk.Tk):
             self.actual = metodo
             self.update_idletasks()
             self.tab_tiie._render_latex()
-            return
-        self.tab_sofr.pack(fill="both", expand=True)
-        self.actual = metodo
-        self.update_idletasks()
-        self.tab_sofr._render_latex()
+        else:
+            self.tab_sofr.pack(fill="both", expand=True)
+            self.actual = metodo
+            self.update_idletasks()
+            self.tab_sofr._render_latex()
 
         for m, btn in self.btns.items():
             p = PALETA_TIIE if m == "TIIE" else PALETA_SOFR

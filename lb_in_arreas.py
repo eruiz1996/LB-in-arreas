@@ -27,6 +27,28 @@ def dias_habiles(a, b, feriados):
     return out
 
 
+def desplazar_dias_habiles(fecha, n, feriados):
+    """Retrocede n dias habiles desde fecha (lookback in arreas)."""
+    d = fecha
+    contados = 0
+    while contados < n:
+        d -= timedelta(days=1)
+        if es_habil(d, feriados):
+            contados += 1
+    return d
+
+
+def feriados_del_periodo(inicio, final, feriados):
+    """Lista de feriados (fecha, nombre) dentro de [inicio, final]."""
+    out = []
+    d = inicio
+    while d <= final:
+        if d in feriados:
+            out.append((d, feriados.get(d)))
+        d += timedelta(days=1)
+    return out
+
+
 def obtener_tasas_banxico(ini, fin, token):
     r = requests.get(
         URL.format(ini=ini.strftime("%Y-%m-%d"), fin=fin.strftime("%Y-%m-%d")),
@@ -37,6 +59,8 @@ def obtener_tasas_banxico(ini, fin, token):
     data = r.json()
     tasas = {}
     for dato in data["bmx"]["series"][0]["datos"]:
+        if dato.get("dato") in (None, "", "N/E"):
+            continue
         fecha = datetime.strptime(dato["fecha"], "%d/%m/%Y").date()
         tasas[fecha] = float(dato["dato"].replace(",", "")) / 100.0
     return tasas
@@ -54,6 +78,71 @@ def obtener_tasas_sofr(ini, fin):
         fecha = datetime.strptime(dato["effectiveDate"], "%Y-%m-%d").date()
         tasas[fecha] = float(dato["percentRate"]) / 100.0
     return tasas
+
+
+def calcular_detalle(capital, inicio, final, margen, lookback, dec_calc, dec_tasa,
+                     feriados, obtener_tasas):
+    """Calculo Lookback in Arreas compartido por consola y GUI.
+
+    Para cada dia habil del periodo se toma la tasa publicada lookback dias
+    habiles antes (no se exige que el propio dia tenga tasa publicada, pues
+    puede ser una fecha aun no publicada, p. ej. el dia de hoy o manana).
+    """
+    final_periodo = final - timedelta(days=1)
+    periodo = dias_habiles(inicio, final_periodo, feriados)
+    if not periodo:
+        raise ValueError("No hay días hábiles en el periodo.")
+
+    d_b = len(periodo)
+    d_c = (final - inicio).days
+
+    # Ventana de consulta amplia: garantiza historial suficiente para el
+    # lookback aun contando fines de semana y feriados.
+    margen_lookback = max(90, lookback * 4)
+    ventana_ini_calc = final_periodo - timedelta(days=margen_lookback)
+    ventana_ini_original = inicio - timedelta(days=max(60, lookback * 3))
+    ventana_ini = min(ventana_ini_original, ventana_ini_calc)
+
+    tasas_pub = obtener_tasas(ventana_ini, final_periodo)
+    fechas_tasas = sorted(tasas_pub)
+    if not fechas_tasas:
+        raise ValueError("La API no devolvió tasas para el rango solicitado.")
+
+    producto = 1.0
+    detalle = []
+    for i, dia in enumerate(periodo):
+        objetivo = desplazar_dias_habiles(dia, lookback, feriados)
+        candidatas = [f for f in fechas_tasas if f <= objetivo]
+        if not candidatas:
+            raise ValueError(
+                f"Faltan tasas publicadas para el día {dia} "
+                f"(se requiere la tasa de {objetivo} o la última anterior)."
+            )
+        fecha_tas = candidatas[-1]
+        R = tasas_pub[fecha_tas]
+        siguiente = periodo[i + 1] if i + 1 < len(periodo) else final
+        n_i = (siguiente - dia).days
+        factor = round(1 + R * n_i / 360.0, dec_calc)
+        producto *= factor
+        detalle.append((dia, fecha_tas, R, n_i, factor))
+
+    tasa_compuesta = (producto - 1) * 360.0 / d_c
+    tasa_compuesta_pct = round(tasa_compuesta * 100, dec_tasa)
+    tasa_final_pct = round(tasa_compuesta_pct + margen, dec_tasa)
+    intereses = capital * (tasa_final_pct / 100.0) * d_c / 360.0
+
+    return {
+        "periodo": periodo,
+        "final_periodo": final_periodo,
+        "d_b": d_b,
+        "d_c": d_c,
+        "producto": producto,
+        "detalle": detalle,
+        "tasas_pub": tasas_pub,
+        "tasa_pct": tasa_compuesta_pct,
+        "tasa_final": tasa_final_pct,
+        "intereses": intereses,
+    }
 
 
 def main():
@@ -78,51 +167,28 @@ def main():
         return
 
     feriados = holidays.Mexico() if es_tiie else holidays.US()
-    final_periodo = final - timedelta(days=1)
-    periodo = dias_habiles(inicio, final_periodo, feriados)
-    if not periodo:
-        print("No hay días hábiles en el periodo.")
+    obtener = (
+        (lambda a, b: obtener_tasas_banxico(a, b, token))
+        if es_tiie
+        else obtener_tasas_sofr
+    )
+
+    try:
+        res = calcular_detalle(
+            capital, inicio, final, margen, lookback, dec_calc, dec_tasa,
+            feriados, obtener,
+        )
+    except ValueError as e:
+        print(f"Error: {e}")
         return
 
-    d_c = (final - inicio).days
-    d_b = len(periodo)
-
-    # Días hábiles con tasas (para desfase lookback se consulta antes del inicio)
-    ventana_ini = inicio - timedelta(days=max(60, lookback * 3))
-    if es_tiie:
-        tasas_pub = obtener_tasas_banxico(ventana_ini, final_periodo, token)
-    else:
-        tasas_pub = obtener_tasas_sofr(ventana_ini, final_periodo)
-    fechas_tasas = sorted(tasas_pub)
-
-    # Para cada día hábil i del periodo, la tasa aplica es la publicada
-    # L días hábiles antes (lookback in arreas).
-    indices = {f: i for i, f in enumerate(fechas_tasas)}
-    producto = 1.0
-    detalle_ok = True
-    detalle = []
-    for i, dia in enumerate(periodo):
-        # tasa: la publicada el día hábil 'dia - L posiciones' dentro de fechas_tasas
-        pos = indices.get(dia)
-        if pos is None or pos - lookback < 0:
-            detalle_ok = False
-            break
-        fecha_tas = fechas_tasas[pos - lookback]
-        R = tasas_pub[fecha_tas]
-        siguiente = periodo[i + 1] if i + 1 < len(periodo) else final
-        n_i = (siguiente - dia).days
-        factor = round(1 + R * n_i / 360.0, dec_calc)
-        producto *= factor
-        detalle.append((dia, fecha_tas, R, n_i, factor))
-
-    if not detalle_ok:
-        print("No se pudo desfasar con el lookback dado: faltan tasas publicadas.")
-        return
-
-    tasa_compuesta = (producto - 1) * 360.0 / d_c
-    tasa_compuesta_pct = round(tasa_compuesta * 100, dec_tasa)
-    tasa_final_pct = round(tasa_compuesta_pct + margen, dec_tasa)
-    intereses = capital * (tasa_final_pct / 100.0) * d_c / 360.0
+    d_b = res["d_b"]
+    d_c = res["d_c"]
+    producto = res["producto"]
+    detalle = res["detalle"]
+    tasa_compuesta_pct = res["tasa_pct"]
+    tasa_final_pct = res["tasa_final"]
+    intereses = res["intereses"]
 
     print("\n----- L O O K B A C K   I N   A R R E A S -----")
     print(f"Metodología:  {metodo} (calendario {'CNBV/México' if es_tiie else 'FED/EE. UU.'})")
@@ -137,7 +203,7 @@ def main():
     print(f"\n--- Paso 2: Compuesto del periodo ---")
     print(f"Producto de factores:  {producto:.{max(dec_calc,10)}f}")
     print(f"Producto - 1:          {producto - 1:.{max(dec_calc,10)}f}")
-    print(f"Tasa = (prod-1)×360/{d_c}: {tasa_compuesta*100:.{dec_tasa}f} %")
+    print(f"Tasa = (prod-1)×360/{d_c}: {tasa_compuesta_pct:.{dec_tasa}f} %")
     print(f"Tasa compuesta (redondeo {dec_tasa} dec): {tasa_compuesta_pct:.{dec_tasa}f} %")
     print(f"\n--- Paso 3: Tasa Integrada ---")
     print(f"Tasa final = {tasa_compuesta_pct:.{dec_tasa}f}% + {margen:.{dec_tasa}f}% = {tasa_final_pct:.{dec_tasa}f}%")

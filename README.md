@@ -19,7 +19,8 @@ Programa para calcular intereses bajo la metodología de tasa **Lookback in Arre
 
 - Redondeo configurable: decimales de cálculo (factores) y decimales de tasa, con valores por defecto 8/4 en TIIE y 9/5 en SOFR.
 - Intereses con base 360 días (convención ACT/360).
-- Interfaz gráfica en Tkinter con pestañas diferenciadas por color (TIIE rojo Santander, SOFR turquesa), calendarios desplegables (`tkcalendar`), tabla del desglose diario y fórmulas LaTeX de la tasa. Debajo del botón «Calcular» se resalta el resultado de los **intereses**, con botón «Copiar» para llevarlo al portapapeles.
+- Desplazamiento del lookback por **días hábiles del calendario**: para cada día del periodo se toma la tasa publicada `lookback` días hábiles antes, sin exigir que el propio día ya tenga tasa publicada (por ejemplo, si el último día del periodo aún no se ha publicado).
+- Interfaz gráfica en Tkinter con pestañas diferenciadas por color (TIIE rojo Santander, SOFR turquesa), calendarios desplegables (`tkcalendar`), tabla del desglose diario y fórmulas LaTeX de la tasa. Debajo del botón «Calcular» se resalta el resultado de los **intereses**, con botón «Copiar» para llevarlo al portapapeles, y se muestra el campo **Días feriados** con la lista de feriados del periodo (o la leyenda «En el periodo seleccionado no hay días inhábiles»).
 - Desglose paso a paso del cálculo.
 
 ## Instalación

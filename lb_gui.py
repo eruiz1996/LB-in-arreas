@@ -9,47 +9,48 @@ from matplotlib.figure import Figure
 from tkcalendar import Calendar
 
 from lb_in_arreas import (
+    calcular_desde_detalle,
     calcular_detalle,
     feriados_del_periodo,
     obtener_tasas_banxico,
     obtener_tasas_sofr,
 )
 
+# Paleta de marca ERS (seccion A: herramientas de calculo y cruce de informacion)
+COMUN = {
+    "fondo": "#F2F4F3",      # Bruma
+    "campo": "#FFFFFF",      # Blanco
+    "caja": "#FFFFFF",       # Blanco (area de resultados)
+    "texto": "#253331",      # Grafito
+    "ayuda": "#53645F",      # Pizarra
+    "borde": "#768681",      # Gris mineral
+    "info": "#245F85",       # Azul tinta
+    "enc_tabla": "#DCEBE6",  # Menta palida
+    "fila_par": "#FFFFFF",   # Blanco
+    "fila_imp": "#F2F4F3",   # Bruma
+    "resaltado": "#DCEBE6",  # Menta palida
+    "tab": "#F2F4F3",        # Pestana activa sobre barra petroleo
+    "tab_sel": "#E4E9E7",
+    "tab_unsel": "#0F3D3E",  # Petroleo profundo (barra)
+    "tab_unsel_txt": "#DCEBE6",
+    "tab_unsel_hover": "#16504F",
+}
+
 PALETA_TIIE = {
-    "fondo": "#FFF9DF",
-    "campo": "#FFFFFF",
-    "caja": "#F7E9DF",
-    "acento": "#FC0000",
-    "acento_osc": "#B20100",
-    "enc_tabla": "#FCD898",
-    "fila_par": "#FFFFFF",
-    "fila_imp": "#FFF3D6",
-    "resaltado": "#FDE4E1",
-    "tab": "#FC0000",
-    "tab_txt": "#FFFFFF",
-    "tab_sel": "#FF3320",
-    "tab_unsel": "#E28C88",
-    "tab_unsel_txt": "#FFF5F4",
+    **COMUN,
+    "acento": "#0F3D3E",      # Petroleo profundo
+    "acento_osc": "#0A2C2D",
+    "tab_txt": "#0F3D3E",
     "nota": "Tasa TIIE diaria (Banxico, serie SF331451) · feriados CNBV · token requerido",
     "dec_calc": 8,
     "dec_tasa": 4,
 }
 
 PALETA_SOFR = {
-    "fondo": "#EAF9FA",
-    "campo": "#FFFFFF",
-    "caja": "#DFF6F7",
-    "acento": "#00B38D",
-    "acento_osc": "#008E6B",
-    "enc_tabla": "#9FE6E9",
-    "fila_par": "#FFFFFF",
-    "fila_imp": "#E3F7F4",
-    "resaltado": "#DEF8F5",
-    "tab": "#00C4CB",
-    "tab_txt": "#00343A",
-    "tab_sel": "#4FE0E4",
-    "tab_unsel": "#9DDFE3",
-    "tab_unsel_txt": "#004A4F",
+    **COMUN,
+    "acento": "#245F85",      # Azul tinta (segunda categoria)
+    "acento_osc": "#1B4A68",
+    "tab_txt": "#245F85",
     "nota": "Tasa SOFR diaria (New York Fed) · feriados FED · sin token · ACT/360",
     "dec_calc": 9,
     "dec_tasa": 5,
@@ -77,7 +78,9 @@ def abrir_calendario(entry, titulo):
         entry.insert(0, cal.get_date())
         top.destroy()
 
-    tk.Button(top, text="Aceptar", bg="#333333", fg="white", command=seleccionar).pack(pady=5)
+    tk.Button(top, text="Aceptar", bg="#0F3D3E", fg="#FFFFFF",
+              activebackground="#0A2C2D", activeforeground="#FFFFFF",
+              command=seleccionar).pack(pady=5)
 
 
 def formatear_capital(entry):
@@ -107,8 +110,18 @@ class Pestana(tk.Frame):
         self.con_token = con_token
         self._feriados = feriados
         self._fotos = []
+        self._ultimo = None
         self.intereses_texto = ""
         self._construir()
+
+    def _entry(self, parent, var, show=""):
+        p = self.p
+        return tk.Entry(
+            parent, textvariable=var, width=20, bg=p["campo"], fg=p["texto"],
+            insertbackground=p["texto"], relief="flat", bd=0,
+            highlightthickness=1, highlightbackground=p["borde"],
+            highlightcolor=p["info"], show=show,
+        )
 
     def _construir(self):
         p = self.p
@@ -128,32 +141,32 @@ class Pestana(tk.Frame):
             font=("Segoe UI", 14, "bold"), fg=p["acento"], bg=p["fondo"],
         ).grid(row=0, column=0, columnspan=3, pady=(10, 2))
         tk.Label(
-            izq, text=p["nota"], font=("Segoe UI", 8), fg="#555555", bg=p["fondo"],
+            izq, text=p["nota"], font=("Segoe UI", 8), fg=p["ayuda"], bg=p["fondo"],
         ).grid(row=1, column=0, columnspan=3, pady=(0, 8))
 
         self.vars = {}
 
-        tk.Label(izq, text="Fecha inicio:", bg=p["fondo"], font=("Segoe UI", 10)).grid(
-            row=2, column=0, padx=10, pady=4, sticky="e"
-        )
+        tk.Label(izq, text="Fecha inicio:", bg=p["fondo"], fg=p["texto"],
+                 font=("Segoe UI", 10)).grid(row=2, column=0, padx=10, pady=4, sticky="e")
         self.vars["inicio"] = tk.StringVar()
-        e_inicio = tk.Entry(izq, textvariable=self.vars["inicio"], width=20, bg=p["campo"], relief="solid", bd=1)
+        e_inicio = self._entry(izq, self.vars["inicio"])
         e_inicio.grid(row=2, column=1, padx=5, pady=4, sticky="w")
         tk.Button(
-            izq, text="📅", width=3, bg=p["acento"], fg="white", font=("Segoe UI", 8),
-            activebackground=p["acento_osc"],
+            izq, text="📅", width=3, bg=p["acento"], fg="#FFFFFF", font=("Segoe UI", 8),
+            activebackground=p["acento_osc"], activeforeground="#FFFFFF", bd=0, relief="flat",
+            cursor="hand2",
             command=lambda: abrir_calendario(e_inicio, f"{self.metodo} – Fecha inicio"),
         ).grid(row=2, column=2, padx=5, pady=4)
 
-        tk.Label(izq, text="Fecha fin (día de pago):", bg=p["fondo"], font=("Segoe UI", 10)).grid(
-            row=3, column=0, padx=10, pady=4, sticky="e"
-        )
+        tk.Label(izq, text="Fecha fin (día de pago):", bg=p["fondo"], fg=p["texto"],
+                 font=("Segoe UI", 10)).grid(row=3, column=0, padx=10, pady=4, sticky="e")
         self.vars["final"] = tk.StringVar()
-        e_final = tk.Entry(izq, textvariable=self.vars["final"], width=20, bg=p["campo"], relief="solid", bd=1)
+        e_final = self._entry(izq, self.vars["final"])
         e_final.grid(row=3, column=1, padx=5, pady=4, sticky="w")
         tk.Button(
-            izq, text="📅", width=3, bg=p["acento"], fg="white", font=("Segoe UI", 8),
-            activebackground=p["acento_osc"],
+            izq, text="📅", width=3, bg=p["acento"], fg="#FFFFFF", font=("Segoe UI", 8),
+            activebackground=p["acento_osc"], activeforeground="#FFFFFF", bd=0, relief="flat",
+            cursor="hand2",
             command=lambda: abrir_calendario(e_final, f"{self.metodo} – Fecha fin"),
         ).grid(row=3, column=2, padx=5, pady=4)
 
@@ -170,15 +183,11 @@ class Pestana(tk.Frame):
         ]
         fila = 4
         for label, key in campos:
-            tk.Label(izq, text=label, bg=p["fondo"], font=("Segoe UI", 10)).grid(
-                row=fila, column=0, padx=10, pady=4, sticky="e"
-            )
+            tk.Label(izq, text=label, bg=p["fondo"], fg=p["texto"],
+                     font=("Segoe UI", 10)).grid(row=fila, column=0, padx=10, pady=4, sticky="e")
             v = tk.StringVar()
             self.vars[key] = v
-            e = tk.Entry(
-                izq, textvariable=v, width=20, bg=p["campo"], relief="solid", bd=1,
-                show="*" if key == "token" else "",
-            )
+            e = self._entry(izq, v, show="*" if key == "token" else "")
             e.grid(row=fila, column=1, padx=5, pady=4, sticky="w")
             if key == "capital":
                 e.bind("<FocusOut>", lambda ev, e=e: formatear_capital(e))
@@ -187,10 +196,24 @@ class Pestana(tk.Frame):
         self.vars["dec_tasa"].set(str(p["dec_tasa"]))
 
         fila_boton = fila
-        tk.Button(
-            izq, text="Calcular", bg=p["acento"], fg="white", activebackground=p["acento_osc"],
-            font=("Segoe UI", 10, "bold"), padx=14, pady=4, command=self.on_calcular,
-        ).grid(row=fila_boton, column=0, columnspan=3, pady=(12, 8))
+        marco_btns = tk.Frame(izq, bg=p["fondo"])
+        marco_btns.grid(row=fila_boton, column=0, columnspan=3, pady=(12, 8))
+        self.btn_calcular = tk.Button(
+            marco_btns, text="Calcular", bg=p["acento"], fg="#FFFFFF",
+            activebackground=p["acento_osc"], activeforeground="#FFFFFF",
+            font=("Segoe UI", 10, "bold"), padx=14, pady=4, bd=0, relief="flat",
+            cursor="hand2", command=self.on_calcular,
+        )
+        self.btn_calcular.pack(side="left", padx=(0, 6))
+        self.btn_recalcular = tk.Button(
+            marco_btns, text="Recalcular", state="disabled",
+            bg=p["campo"], fg=p["acento"], disabledforeground=p["borde"],
+            activebackground=p["resaltado"], activeforeground=p["acento"],
+            font=("Segoe UI", 10, "bold"), padx=14, pady=4, bd=0, relief="flat",
+            highlightthickness=1, highlightbackground=p["borde"],
+            cursor="hand2", command=self.on_recalcular,
+        )
+        self.btn_recalcular.pack(side="left")
 
         resaltado = tk.Frame(izq, bg=p["resaltado"], highlightbackground=p["acento"],
                              highlightthickness=2, bd=0)
@@ -205,8 +228,10 @@ class Pestana(tk.Frame):
         )
         self.lbl_intereses.grid(row=0, column=1, padx=4, pady=6, sticky="w")
         self.btn_copiar = tk.Button(
-            resaltado, text="Copiar", bg=p["acento"], fg="white", activebackground=p["acento_osc"],
-            font=("Segoe UI", 9, "bold"), padx=8, pady=2, command=self.copiar_intereses,
+            resaltado, text="Copiar", bg=p["acento"], fg="#FFFFFF",
+            activebackground=p["acento_osc"], activeforeground="#FFFFFF",
+            font=("Segoe UI", 9, "bold"), padx=8, pady=2, bd=0, relief="flat",
+            cursor="hand2", command=self.copiar_intereses,
         )
         self.btn_copiar.grid(row=0, column=2, padx=(8, 10), pady=6, sticky="e")
         resaltado.grid_columnconfigure(1, weight=1)
@@ -221,7 +246,7 @@ class Pestana(tk.Frame):
         )
         self.lbl_feriados = tk.Label(
             marco_fer, textvariable=self.vars["feriados"], justify="left", anchor="w",
-            bg=p["fondo"], fg="#333333", wraplength=330, font=("Segoe UI", 9),
+            bg=p["fondo"], fg=p["texto"], wraplength=330, font=("Segoe UI", 9),
         )
         self.lbl_feriados.pack(anchor="w", fill="x", padx=8, pady=4)
 
@@ -234,7 +259,7 @@ class Pestana(tk.Frame):
         self.placeholder = tk.Label(
             self.panel_latex,
             text="Aquí se mostrarán los cálculos de la tasa\ndespués de pulsar Calcular.",
-            fg="#909090", bg=p["fondo"],
+            fg=p["ayuda"], bg=p["fondo"],
         )
         self.placeholder.grid(row=0, column=0, sticky="w")
 
@@ -286,15 +311,16 @@ class Pestana(tk.Frame):
         marco_resumen.grid(row=1, column=0, sticky="new")
 
         self.resumen = tk.Text(
-            marco_resumen, width=64, height=14, bg=p["caja"], fg="#000000",
-            font=("Consolas", 9), relief="solid", borderwidth=1, padx=8, pady=6,
+            marco_resumen, width=64, height=14, bg=p["caja"], fg=p["texto"],
+            font=("Consolas", 9), relief="flat", bd=0, highlightthickness=1,
+            highlightbackground=p["borde"], padx=8, pady=6,
         )
         scroll_resumen = ttk.Scrollbar(marco_resumen, orient="vertical", command=self.resumen.yview)
         self.resumen.configure(yscrollcommand=scroll_resumen.set)
         scroll_resumen.pack(side="right", fill="y")
         self.resumen.pack(side="left", fill="both", expand=True)
         self.resumen.tag_configure("titulo", font=("Segoe UI", 9, "bold"), foreground=p["acento_osc"])
-        self.resumen.tag_configure("dato", font=("Consolas", 9, "bold"))
+        self.resumen.tag_configure("dato", font=("Consolas", 9, "bold"), foreground=p["texto"])
         self.resumen.insert("end", "Sin cálculos. Pulsa «Calcular» para ver el detalle.")
         self.resumen.config(state="disabled")
 
@@ -329,7 +355,7 @@ class Pestana(tk.Frame):
             except Exception as e:
                 lbl = tk.Label(
                     self.panel_latex, text=f"[Error al renderizar: {e}]",
-                    fg="#B20100", bg=self.p["fondo"],
+                    fg=self.p["acento_osc"], bg=self.p["fondo"],
                 )
                 lbl.grid(sticky="w", pady=4)
                 continue
@@ -345,8 +371,17 @@ class Pestana(tk.Frame):
         texto = "\n".join(f"{d.strftime('%d/%m/%Y')} — {nombre}" for d, nombre in lista)
         self.vars["feriados"].set(texto)
 
+    def _leer_campos(self):
+        dec_calc = leer_entero(self.vars["dec_calc"].get().strip(), "Decimales cálculo")
+        dec_tasa = leer_entero(self.vars["dec_tasa"].get().strip(), "Decimales tasa")
+        inicio = datetime.strptime(self.vars["inicio"].get().strip(), "%Y-%m-%d").date()
+        final = datetime.strptime(self.vars["final"].get().strip(), "%Y-%m-%d").date()
+        capital = float(self.vars["capital"].get().replace(",", "").replace("$", ""))
+        margen = float(self.vars["margen"].get())
+        lookback = int(self.vars["lookback"].get())
+        return dec_calc, dec_tasa, inicio, final, capital, margen, lookback
+
     def on_calcular(self):
-        p = self.p
         token = None
         if self.con_token:
             token = self.vars["token"].get().strip()
@@ -354,13 +389,7 @@ class Pestana(tk.Frame):
                 messagebox.showerror("Error", "Ingresa tu token de Banxico.")
                 return
         try:
-            dec_calc = leer_entero(self.vars["dec_calc"].get().strip(), "Decimales cálculo")
-            dec_tasa = leer_entero(self.vars["dec_tasa"].get().strip(), "Decimales tasa")
-            inicio = datetime.strptime(self.vars["inicio"].get().strip(), "%Y-%m-%d").date()
-            final = datetime.strptime(self.vars["final"].get().strip(), "%Y-%m-%d").date()
-            capital = float(self.vars["capital"].get().replace(",", "").replace("$", ""))
-            margen = float(self.vars["margen"].get())
-            lookback = int(self.vars["lookback"].get())
+            dec_calc, dec_tasa, inicio, final, capital, margen, lookback = self._leer_campos()
         except ValueError as e:
             messagebox.showerror("Error", str(e))
             return
@@ -385,6 +414,45 @@ class Pestana(tk.Frame):
             messagebox.showerror("Error", f"Fallo al consultar la API: {e}")
             return
 
+        self._ultimo = {
+            "detalle_base": res["detalle_base"],
+            "inicio": inicio,
+            "final": final,
+            "lookback": lookback,
+        }
+        self.btn_recalcular.config(state="normal")
+        self._mostrar_resultado(res, capital, margen, dec_calc, dec_tasa, inicio, final, lookback)
+
+    def on_recalcular(self):
+        if not self._ultimo:
+            return
+        try:
+            dec_calc, dec_tasa, inicio, final, capital, margen, lookback = self._leer_campos()
+        except ValueError as e:
+            messagebox.showerror("Error", str(e))
+            return
+
+        guardado = self._ultimo
+        if (inicio, final, lookback) != (guardado["inicio"], guardado["final"], guardado["lookback"]):
+            messagebox.showinfo(
+                "Recalcular",
+                "Cambiaste la fecha inicio, la fecha fin o el lookback.\n"
+                "Esos campos requieren consultar las tasas de nuevo; pulsa «Calcular».",
+            )
+            return
+
+        try:
+            res = calcular_desde_detalle(
+                capital, inicio, final, margen, dec_calc, dec_tasa,
+                guardado["detalle_base"],
+            )
+        except ValueError as e:
+            messagebox.showerror("Error", str(e))
+            return
+
+        self._mostrar_resultado(res, capital, margen, dec_calc, dec_tasa, inicio, final, lookback)
+
+    def _mostrar_resultado(self, res, capital, margen, dec_calc, dec_tasa, inicio, final, lookback):
         d_b = res["d_b"]
         d_c = res["d_c"]
         tasa = res["tasa_pct"]
@@ -447,7 +515,7 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Lookback in Arreas")
-        self.configure(bg="#FFFFFF")
+        self.configure(bg=COMUN["fondo"])
         try:
             self.state("zoomed")
         except tk.TclError:
@@ -458,19 +526,19 @@ class App(tk.Tk):
         for metodo, p in (("TIIE", PALETA_TIIE), ("SOFR", PALETA_SOFR)):
             style.configure(
                 f"{metodo}.Treeview",
-                background=p["campo"], fieldbackground=p["campo"], foreground="#000000",
+                background=p["campo"], fieldbackground=p["campo"], foreground=p["texto"],
                 font=("Consolas", 9), rowheight=20,
             )
             style.configure(
                 f"{metodo}.Treeview.Heading",
-                background=p["enc_tabla"], foreground="#000000",
+                background=p["enc_tabla"], foreground=p["acento"],
                 font=("Segoe UI", 9, "bold"),
             )
-        style.configure("TNotebook", background="#DDDDDD")
+        style.configure("TNotebook", background=COMUN["fondo"])
 
-        barra = tk.Frame(self, bg="#333333")
+        barra = tk.Frame(self, bg=COMUN["tab_unsel"])
         barra.pack(fill="x")
-        self.contenido = tk.Frame(self, bg="#FFFFFF")
+        self.contenido = tk.Frame(self, bg=COMUN["fondo"])
         self.contenido.pack(fill="both", expand=True)
 
         self.tab_tiie = Pestana(self.contenido, "TIIE", PALETA_TIIE, True, holidays.Mexico())
@@ -513,7 +581,7 @@ class App(tk.Tk):
             btn.configure(
                 bg=p["tab"] if activo else p["tab_unsel"],
                 fg=p["tab_txt"] if activo else p["tab_unsel_txt"],
-                activebackground=p["tab_sel"] if activo else p["tab_unsel"],
+                activebackground=p["tab_sel"] if activo else p["tab_unsel_hover"],
                 activeforeground=p["tab_txt"] if activo else p["tab_unsel_txt"],
             )
 

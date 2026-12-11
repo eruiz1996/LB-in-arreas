@@ -20,7 +20,8 @@ Programa para calcular intereses bajo la metodología de tasa **Lookback in Arre
 - Redondeo configurable: decimales de cálculo (factores) y decimales de tasa, con valores por defecto 8/4 en TIIE y 9/5 en SOFR.
 - Intereses con base 360 días (convención ACT/360).
 - Desplazamiento del lookback por **días hábiles del calendario**: para cada día del periodo se toma la tasa publicada `lookback` días hábiles antes, sin exigir que el propio día ya tenga tasa publicada (por ejemplo, si el último día del periodo aún no se ha publicado).
-- Interfaz gráfica en Tkinter con pestañas diferenciadas por color (TIIE rojo Santander, SOFR turquesa), calendarios desplegables (`tkcalendar`), tabla del desglose diario y fórmulas LaTeX de la tasa. Debajo del botón «Calcular» se resalta el resultado de los **intereses**, con botón «Copiar» para llevarlo al portapapeles, y se muestra el campo **Días feriados** con la lista de feriados del periodo (o la leyenda «En el periodo seleccionado no hay días inhábiles»).
+- Interfaz gráfica en Tkinter con la **paleta de marca ERS** (bruma, petróleo profundo, menta pálida y azul tinta; TIIE en petróleo y SOFR en azul), calendarios desplegables (`tkcalendar`), tabla del desglose diario y fórmulas LaTeX de la tasa. Debajo de los botones se resalta el resultado de los **intereses**, con botón «Copiar» para llevarlo al portapapeles, y se muestra el campo **Días feriados** con la lista de feriados del periodo (o la leyenda «En el periodo seleccionado no hay días inhábiles»).
+- Botones separados **Calcular** y **Recalcular**: «Calcular» consulta las tasas a la API; «Recalcular» (se habilita tras el primer cálculo) vuelve a calcular con los decimales, capital o margen actuales reutilizando las tasas ya consultadas, sin volver a llamar a la API.
 - Desglose paso a paso del cálculo.
 
 ## Instalación
@@ -45,7 +46,7 @@ Interfaz gráfica:
 python lb_gui.py
 ```
 
-La interfaz tiene dos pestañas —**TIIE** y **SOFR**— con los mismos campos (fecha inicio, fecha fin como día de pago, saldo insoluto, margen, lookback, decimales de cálculo y de tasa). La pestaña TIIE incluye además el campo de token; SOFR no lo necesita. A la derecha se muestra el «Detalle tasa» con las fórmulas del resultado y, debajo, el «Desglose diario» y el «Cálculo de intereses».
+La interfaz tiene dos pestañas —**TIIE** y **SOFR**— con los mismos campos (fecha inicio, fecha fin como día de pago, saldo insoluto, margen, lookback, decimales de cálculo y de tasa). La pestaña TIIE incluye además el campo de token; SOFR no lo necesita. A la derecha se muestra el «Detalle tasa» con las fórmulas del resultado y, debajo, el «Desglose diario» y el «Cálculo de intereses». Usa **Calcular** para consultar tasas y **Recalcular** para repetir el cálculo con otros decimales, capital o margen sin consultar la API de nuevo (si cambias fechas o lookback, vuelve a pulsar «Calcular»).
 
 ## Estructura
 

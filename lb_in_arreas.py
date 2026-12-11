@@ -80,6 +80,45 @@ def obtener_tasas_sofr(ini, fin):
     return tasas
 
 
+def calcular_desde_detalle(capital, inicio, final, margen, dec_calc, dec_tasa,
+                           detalle_base):
+    """Recalcula con decimales/capital/margen nuevos sin consultar la API.
+
+    ``detalle_base`` es la lista de tuplas (dia, fecha_tasa, R, n_i) ya
+    resuelta con las tasas publicadas. Solo se re-redondean los factores.
+    """
+    final_periodo = final - timedelta(days=1)
+    d_c = (final - inicio).days
+    d_b = len(detalle_base)
+    if d_c <= 0 or d_b == 0:
+        raise ValueError("El periodo no tiene días hábiles.")
+
+    producto = 1.0
+    detalle = []
+    for dia, fecha_tas, R, n_i in detalle_base:
+        factor = round(1 + R * n_i / 360.0, dec_calc)
+        producto *= factor
+        detalle.append((dia, fecha_tas, R, n_i, factor))
+
+    tasa_compuesta = (producto - 1) * 360.0 / d_c
+    tasa_compuesta_pct = round(tasa_compuesta * 100, dec_tasa)
+    tasa_final_pct = round(tasa_compuesta_pct + margen, dec_tasa)
+    intereses = capital * (tasa_final_pct / 100.0) * d_c / 360.0
+
+    return {
+        "periodo": [t[0] for t in detalle_base],
+        "final_periodo": final_periodo,
+        "d_b": d_b,
+        "d_c": d_c,
+        "producto": producto,
+        "detalle": detalle,
+        "detalle_base": list(detalle_base),
+        "tasa_pct": tasa_compuesta_pct,
+        "tasa_final": tasa_final_pct,
+        "intereses": intereses,
+    }
+
+
 def calcular_detalle(capital, inicio, final, margen, lookback, dec_calc, dec_tasa,
                      feriados, obtener_tasas):
     """Calculo Lookback in Arreas compartido por consola y GUI.
@@ -93,9 +132,6 @@ def calcular_detalle(capital, inicio, final, margen, lookback, dec_calc, dec_tas
     if not periodo:
         raise ValueError("No hay días hábiles en el periodo.")
 
-    d_b = len(periodo)
-    d_c = (final - inicio).days
-
     # Ventana de consulta amplia: garantiza historial suficiente para el
     # lookback aun contando fines de semana y feriados.
     margen_lookback = max(90, lookback * 4)
@@ -108,8 +144,7 @@ def calcular_detalle(capital, inicio, final, margen, lookback, dec_calc, dec_tas
     if not fechas_tasas:
         raise ValueError("La API no devolvió tasas para el rango solicitado.")
 
-    producto = 1.0
-    detalle = []
+    detalle_base = []
     for i, dia in enumerate(periodo):
         objetivo = desplazar_dias_habiles(dia, lookback, feriados)
         candidatas = [f for f in fechas_tasas if f <= objetivo]
@@ -122,27 +157,11 @@ def calcular_detalle(capital, inicio, final, margen, lookback, dec_calc, dec_tas
         R = tasas_pub[fecha_tas]
         siguiente = periodo[i + 1] if i + 1 < len(periodo) else final
         n_i = (siguiente - dia).days
-        factor = round(1 + R * n_i / 360.0, dec_calc)
-        producto *= factor
-        detalle.append((dia, fecha_tas, R, n_i, factor))
+        detalle_base.append((dia, fecha_tas, R, n_i))
 
-    tasa_compuesta = (producto - 1) * 360.0 / d_c
-    tasa_compuesta_pct = round(tasa_compuesta * 100, dec_tasa)
-    tasa_final_pct = round(tasa_compuesta_pct + margen, dec_tasa)
-    intereses = capital * (tasa_final_pct / 100.0) * d_c / 360.0
-
-    return {
-        "periodo": periodo,
-        "final_periodo": final_periodo,
-        "d_b": d_b,
-        "d_c": d_c,
-        "producto": producto,
-        "detalle": detalle,
-        "tasas_pub": tasas_pub,
-        "tasa_pct": tasa_compuesta_pct,
-        "tasa_final": tasa_final_pct,
-        "intereses": intereses,
-    }
+    return calcular_desde_detalle(
+        capital, inicio, final, margen, dec_calc, dec_tasa, detalle_base
+    )
 
 
 def main():

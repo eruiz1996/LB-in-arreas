@@ -3,12 +3,13 @@ import io
 import tkinter as tk
 import webbrowser
 from datetime import datetime, timedelta
-from tkinter import messagebox, ttk
+from tkinter import filedialog, messagebox, ttk
 
 import holidays
 from matplotlib.figure import Figure
 from tkcalendar import Calendar
 
+from lb_excel import exportar_calculos
 from lb_in_arreas import (
     CalendarioCNBV,
     calcular_desde_detalle,
@@ -115,6 +116,7 @@ class Pestana(tk.Frame):
         self._feriados = feriados
         self._formulas = []
         self._ultimo = None
+        self._export_data = None
         self.intereses_texto = ""
         self.tasa_texto = ""
         self._construir()
@@ -236,6 +238,15 @@ class Pestana(tk.Frame):
             cursor="hand2", command=self.abrir_detalle_tasa,
         )
         self.btn_detalle.pack(side="left", padx=(6, 0))
+        self.btn_excel = tk.Button(
+            marco_btns, text="Descargar cálculos", state="disabled",
+            bg=p["campo"], fg=p["acento"], disabledforeground=p["borde"],
+            activebackground=p["resaltado"], activeforeground=p["acento"],
+            font=("Segoe UI", 10, "bold"), padx=14, pady=4, bd=0, relief="flat",
+            highlightthickness=1, highlightbackground=p["borde"],
+            cursor="hand2", command=self.descargar_calculos,
+        )
+        self.btn_excel.pack(side="left", padx=(6, 0))
 
         resaltado = tk.Frame(izq, bg=p["resaltado"], highlightbackground=p["acento"],
                              highlightthickness=2, bd=0)
@@ -382,6 +393,33 @@ class Pestana(tk.Frame):
     def mostrar_latex(self, formulas):
         self._formulas = formulas
         self.btn_detalle.config(state="normal")
+        self.btn_excel.config(state="normal")
+
+    def descargar_calculos(self):
+        if not self._export_data:
+            return
+        d = self._export_data
+        nombre = f"calculos_{self.metodo}_{d['inicio']}_{d['final']}.xlsx"
+        ruta = filedialog.asksaveasfilename(
+            title="Descargar cálculos",
+            defaultextension=".xlsx",
+            initialfile=nombre,
+            filetypes=[("Archivo de Excel", "*.xlsx")],
+        )
+        if not ruta:
+            return
+        try:
+            exportar_calculos(ruta, d)
+        except PermissionError:
+            messagebox.showerror(
+                "Error",
+                "No se pudo escribir el archivo. Verifica que no esté abierto en Excel.",
+            )
+            return
+        except Exception as e:
+            messagebox.showerror("Error", f"No se pudo generar el archivo: {e}")
+            return
+        messagebox.showinfo("Descargar cálculos", f"Archivo guardado en:\n{ruta}")
 
     def abrir_detalle_tasa(self):
         """Abre una ventana aparte con las formulas LaTeX del calculo."""
@@ -547,6 +585,26 @@ class Pestana(tk.Frame):
         self.lbl_tasa_detalle.config(
             text=f"Compuesta {tasa:.{dec_tasa}f} % + margen {margen:.{dec_tasa}f} %"
         )
+
+        self._export_data = {
+            "metodo": self.metodo,
+            "calendario": "CNBV/Banxico" if self.con_token else "FED/EE. UU.",
+            "inicio": inicio,
+            "final": final,
+            "final_periodo": final_periodo,
+            "capital": capital,
+            "margen": margen,
+            "lookback": lookback,
+            "dec_calc": dec_calc,
+            "dec_tasa": dec_tasa,
+            "d_b": d_b,
+            "d_c": d_c,
+            "producto": producto,
+            "tasa_pct": tasa,
+            "tasa_final": tasa_final,
+            "intereses": intereses,
+            "detalle": detalle,
+        }
 
         d = dec_tasa
         for fila in self.tabla.get_children():

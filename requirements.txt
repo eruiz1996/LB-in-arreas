@@ -3,3 +3,4 @@ holidays
 tkcalendar
 matplotlib
 openpyxl
+Pillow

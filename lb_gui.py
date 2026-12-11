@@ -7,8 +7,10 @@ from tkinter import filedialog, messagebox, ttk
 
 import holidays
 from matplotlib.figure import Figure
+from PIL import ImageTk
 from tkcalendar import Calendar
 
+from lb_brand import imagen_icono, imagen_logo
 from lb_excel import exportar_calculos
 from lb_in_arreas import (
     CalendarioCNBV,
@@ -661,6 +663,7 @@ class App(tk.Tk):
             self.state("zoomed")
         except tk.TclError:
             self.attributes("-zoomed", True)
+        self._cargar_icono()
 
         style = ttk.Style(self)
         style.theme_use("clam")
@@ -695,8 +698,24 @@ class App(tk.Tk):
             btn.pack(side="left", padx=(8, 0), pady=4)
             self.btns[metodo] = btn
 
+        alto_logo = round(27 * self.winfo_fpixels("1i") / 96)
+        try:
+            self._logo = ImageTk.PhotoImage(imagen_logo(alto_logo))
+            marca = tk.Label(barra, image=self._logo, bg=COMUN["tab_unsel"], bd=0)
+        except (OSError, tk.TclError):
+            marca = tk.Label(barra, text="ERΣ", bg=COMUN["tab_unsel"],
+                             fg="#FFFFFF", font=("Segoe UI", 12, "bold"))
+        marca.pack(side="right", padx=(0, 14), pady=2)
+
         self.actual = None
         self.mostrar("TIIE")
+
+    def _cargar_icono(self):
+        try:
+            self._icono = ImageTk.PhotoImage(imagen_icono(256))
+            self.iconphoto(True, self._icono)
+        except (OSError, tk.TclError):
+            pass
 
     def mostrar(self, metodo):
         if self.actual == metodo:

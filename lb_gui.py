@@ -116,6 +116,7 @@ class Pestana(tk.Frame):
         self._formulas = []
         self._ultimo = None
         self.intereses_texto = ""
+        self.tasa_texto = ""
         self._construir()
 
     def _entry(self, parent, var, show=""):
@@ -257,12 +258,40 @@ class Pestana(tk.Frame):
         self.btn_copiar.grid(row=0, column=2, padx=(8, 10), pady=6, sticky="e")
         resaltado.grid_columnconfigure(1, weight=1)
 
+        resaltado_tasa = tk.Frame(izq, bg=p["resaltado"], highlightbackground=p["acento"],
+                                  highlightthickness=2, bd=0)
+        resaltado_tasa.grid(row=fila_boton + 2, column=0, columnspan=3,
+                            sticky="we", padx=5, pady=(0, 6))
+        tk.Label(
+            resaltado_tasa, text="Tasa calculada", font=("Segoe UI", 9, "bold"),
+            fg=p["acento_osc"], bg=p["resaltado"],
+        ).grid(row=0, column=0, padx=(10, 8), pady=6, sticky="w")
+        self.lbl_tasa = tk.Label(
+            resaltado_tasa, text="—", font=("Segoe UI", 16, "bold"), fg=p["acento_osc"],
+            bg=p["resaltado"],
+        )
+        self.lbl_tasa.grid(row=0, column=1, padx=4, pady=(6, 0), sticky="w")
+        self.lbl_tasa_detalle = tk.Label(
+            resaltado_tasa, text="", font=("Segoe UI", 8), fg=p["ayuda"],
+            bg=p["resaltado"],
+        )
+        self.lbl_tasa_detalle.grid(row=1, column=0, columnspan=3, padx=(10, 10),
+                                   pady=(0, 6), sticky="w")
+        self.btn_copiar_tasa = tk.Button(
+            resaltado_tasa, text="Copiar", bg=p["acento"], fg="#FFFFFF",
+            activebackground=p["acento_osc"], activeforeground="#FFFFFF",
+            font=("Segoe UI", 9, "bold"), padx=8, pady=2, bd=0, relief="flat",
+            cursor="hand2", command=self.copiar_tasa,
+        )
+        self.btn_copiar_tasa.grid(row=0, column=2, padx=(8, 10), pady=6, sticky="e")
+        resaltado_tasa.grid_columnconfigure(1, weight=1)
+
         marco_fer = tk.LabelFrame(
             izq, text="Días feriados (periodo y observación de tasa)",
             font=("Segoe UI", 9, "bold"),
             bg=p["fondo"], fg=p["acento_osc"], bd=1, relief="solid",
         )
-        marco_fer.grid(row=fila_boton + 2, column=0, columnspan=3, sticky="we", padx=5, pady=(0, 6))
+        marco_fer.grid(row=fila_boton + 3, column=0, columnspan=3, sticky="we", padx=5, pady=(0, 6))
         self.vars["feriados"] = tk.StringVar(
             value="Pulsa «Calcular» para ver los feriados del periodo."
         )
@@ -275,10 +304,10 @@ class Pestana(tk.Frame):
         marcos = tk.Frame(der, bg=p["fondo"])
         marcos.grid(row=0, column=0, sticky="new", pady=(6, 0))
         marcos.grid_columnconfigure(0, weight=1)
-        marcos.grid_columnconfigure(1, weight=1)
 
         caja_1 = tk.Frame(marcos, bg=p["fondo"])
-        caja_1.grid(row=0, column=0, sticky="new", padx=(0, 10))
+        caja_1.grid(row=1, column=0, sticky="new")
+        caja_1.grid_columnconfigure(0, weight=1)
         tk.Label(
             caja_1, text="Desglose diario", font=("Segoe UI", 11, "bold"),
             fg=p["acento"], bg=p["fondo"],
@@ -301,7 +330,7 @@ class Pestana(tk.Frame):
         ]
         for col, titulo, ancho, alinear in encabezados:
             self.tabla.heading(col, text=titulo)
-            self.tabla.column(col, width=ancho, anchor=alinear, stretch=False)
+            self.tabla.column(col, width=ancho, anchor=alinear, stretch=True)
         scroll_tabla = ttk.Scrollbar(marco_tabla, orient="vertical", command=self.tabla.yview)
         self.tabla.configure(yscrollcommand=scroll_tabla.set)
         scroll_tabla.pack(side="right", fill="y")
@@ -310,7 +339,8 @@ class Pestana(tk.Frame):
         self.tabla.tag_configure("impar", background=p["fila_imp"])
 
         caja_2 = tk.Frame(marcos, bg=p["fondo"])
-        caja_2.grid(row=0, column=1, sticky="new", padx=(10, 0))
+        caja_2.grid(row=0, column=0, sticky="new", pady=(0, 16))
+        caja_2.grid_columnconfigure(0, weight=1)
         tk.Label(
             caja_2, text="Cálculo de intereses", font=("Segoe UI", 11, "bold"),
             fg=p["acento"], bg=p["fondo"],
@@ -320,7 +350,7 @@ class Pestana(tk.Frame):
         marco_resumen.grid(row=1, column=0, sticky="new")
 
         self.resumen = tk.Text(
-            marco_resumen, width=64, height=14, bg=p["caja"], fg=p["texto"],
+            marco_resumen, width=90, height=14, bg=p["caja"], fg=p["texto"],
             font=("Consolas", 9), relief="flat", bd=0, highlightthickness=1,
             highlightbackground=p["borde"], padx=8, pady=6,
         )
@@ -340,6 +370,14 @@ class Pestana(tk.Frame):
         self.clipboard_append(self.intereses_texto)
         self.btn_copiar.config(text="¡Copiado!")
         self.after(1500, lambda: self.btn_copiar.config(text="Copiar"))
+
+    def copiar_tasa(self):
+        if not self.tasa_texto:
+            return
+        self.clipboard_clear()
+        self.clipboard_append(self.tasa_texto)
+        self.btn_copiar_tasa.config(text="¡Copiado!")
+        self.after(1500, lambda: self.btn_copiar_tasa.config(text="Copiar"))
 
     def mostrar_latex(self, formulas):
         self._formulas = formulas
@@ -503,6 +541,12 @@ class Pestana(tk.Frame):
 
         self.intereses_texto = f"{intereses:,.2f}"
         self.lbl_intereses.config(text=f"${self.intereses_texto}")
+
+        self.tasa_texto = f"{tasa_final:.{dec_tasa}f}"
+        self.lbl_tasa.config(text=f"{self.tasa_texto} %")
+        self.lbl_tasa_detalle.config(
+            text=f"Compuesta {tasa:.{dec_tasa}f} % + margen {margen:.{dec_tasa}f} %"
+        )
 
         d = dec_tasa
         for fila in self.tabla.get_children():

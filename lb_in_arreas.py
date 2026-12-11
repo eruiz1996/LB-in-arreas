@@ -3,6 +3,7 @@ from datetime import datetime, date, timedelta
 
 import holidays
 import requests
+from holidays.countries.mexico import Mexico
 
 SERIE = "SF331451"
 URL = (
@@ -11,6 +12,21 @@ URL = (
     + "/datos/{ini}/{fin}"
 )
 URL_SOFR = "https://markets.newyorkfed.org/api/rates/secured/sofr/search.json"
+
+
+class CalendarioCNBV(Mexico):
+    """Calendario de dias inhabiles CNBV/Banxico.
+
+    ``holidays.Mexico`` no incluye el 2 de noviembre (Dia de Muertos) ni el
+    12 de diciembre (Virgen de Guadalupe), fechas en las que Banxico no
+    publica tasa. Se agregan para que el calculo y la lista de feriados
+    reflejen los dias realmente inhabiles.
+    """
+
+    def _populate(self, year):
+        super()._populate(year)
+        self[date(year, 11, 2)] = "Día de Muertos"
+        self[date(year, 12, 12)] = "Día de la Virgen de Guadalupe"
 
 
 def es_habil(d, feriados):
@@ -47,6 +63,21 @@ def feriados_del_periodo(inicio, final, feriados):
             out.append((d, feriados.get(d)))
         d += timedelta(days=1)
     return out
+
+
+def feriados_relevantes(inicio, final, lookback, feriados):
+    """Feriados que afectan el calculo del periodo.
+
+    Incluye los feriados del periodo con intereses y los que caen en la
+    ventana de observacion de tasas (desde la primera fecha de observacion
+    hasta el ultimo dia del periodo). El dia de pago no se incluye.
+    """
+    final_periodo = final - timedelta(days=1)
+    periodo = dias_habiles(inicio, final_periodo, feriados)
+    if not periodo:
+        return []
+    primera_obs = desplazar_dias_habiles(periodo[0], lookback, feriados)
+    return feriados_del_periodo(primera_obs, final_periodo, feriados)
 
 
 def obtener_tasas_banxico(ini, fin, token):
@@ -185,7 +216,7 @@ def main():
         print("Los decimales deben ser enteros positivos.")
         return
 
-    feriados = holidays.Mexico() if es_tiie else holidays.US()
+    feriados = CalendarioCNBV() if es_tiie else holidays.US()
     obtener = (
         (lambda a, b: obtener_tasas_banxico(a, b, token))
         if es_tiie

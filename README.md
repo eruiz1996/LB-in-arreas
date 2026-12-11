@@ -4,12 +4,12 @@ Programa para calcular intereses bajo la metodología de tasa **Lookback in Arre
 
 | Pestaña | Tasa | Fuente | Calendario | Token |
 |---|---|---|---|---|
-| **TIIE** | TIIE diaria (serie `SF331451`) | [API de Banxico](https://www.banxico.org.mx/SieAPIRest/service/v1/token) | Días hábiles de la Comisión Nacional Bancaria y de Valores (sin fines de semana ni feriados de México) | Requerido |
+| **TIIE** | TIIE diaria (serie `SF331451`) | [API de Banxico](https://www.banxico.org.mx/SieAPIRest/service/v1/token) | Días hábiles de la CNBV/Banxico (sin fines de semana ni feriados de México, incluidos el 2 de noviembre y el 12 de diciembre) | Requerido |
 | **SOFR** | SOFR diaria | [NY Fed Markets Data API](https://markets.newyorkfed.org/static/docs/markets-api.html) | Días inhábiles de la Reserva Federal (sin fines de semana ni feriados de EE. UU.) | No requiere |
 
 ## Características
 
-- Periodo de intereses calculado solo con días hábiles del calendario correspondiente (CNBV para TIIE, FED para SOFR).
+- Periodo de intereses calculado solo con días hábiles del calendario correspondiente (CNBV/Banxico para TIIE, FED para SOFR). Para TIIE se agregan el 2 de noviembre (Día de Muertos) y el 12 de diciembre (Virgen de Guadalupe), fechas en las que Banxico no publica tasa.
 - Obtención de tasas vía APIs:
   - **TIIE**: `GET https://www.banxico.org.mx/SieAPIRest/service/v1/series/SF331451/datos/{ini}/{fin}` (requiere el token que se genera en la [página oficial de la SIE-API de Banxico](https://www.banxico.org.mx/SieAPIRest/service/v1/token); fechas de respuesta en formato `dd/mm/aaaa`).
   - **SOFR**: `GET https://markets.newyorkfed.org/api/rates/secured/sofr/search.json?startDate=aaaa-mm-dd&endDate=aaaa-mm-dd` (sin token; fechas de respuesta en formato `aaaa-mm-dd`).
@@ -20,8 +20,10 @@ Programa para calcular intereses bajo la metodología de tasa **Lookback in Arre
 - Redondeo configurable: decimales de cálculo (factores) y decimales de tasa, con valores por defecto 8/4 en TIIE y 9/5 en SOFR.
 - Intereses con base 360 días (convención ACT/360).
 - Desplazamiento del lookback por **días hábiles del calendario**: para cada día del periodo se toma la tasa publicada `lookback` días hábiles antes, sin exigir que el propio día ya tenga tasa publicada (por ejemplo, si el último día del periodo aún no se ha publicado).
-- Interfaz gráfica en Tkinter con la **paleta de marca ERS** (bruma, petróleo profundo, menta pálida y azul tinta; TIIE en petróleo y SOFR en azul), calendarios desplegables (`tkcalendar`), tabla del desglose diario y fórmulas LaTeX de la tasa. Debajo de los botones se resalta el resultado de los **intereses**, con botón «Copiar» para llevarlo al portapapeles, y se muestra el campo **Días feriados** con la lista de feriados del periodo (o la leyenda «En el periodo seleccionado no hay días inhábiles»).
-- Botones separados **Calcular** y **Recalcular**: «Calcular» consulta las tasas a la API; «Recalcular» (se habilita tras el primer cálculo) vuelve a calcular con los decimales, capital o margen actuales reutilizando las tasas ya consultadas, sin volver a llamar a la API.
+- Campo **Días feriados** que incluye tanto los feriados del periodo con intereses como los de la ventana de observación de tasas (desde la fecha de observación del primer día del periodo hasta su último día), de modo que se ven, por ejemplo, el feriado del periodo y el inhábil que desplaza la tasa de su primer día.
+- Interfaz gráfica en Tkinter con la **paleta de marca ERS** (bruma, petróleo profundo, menta pálida y azul tinta; TIIE en petróleo y SOFR en azul), calendarios desplegables (`tkcalendar`), tabla del desglose diario y fórmulas LaTeX de la tasa. Debajo de los botones se resalta el resultado de los **intereses**, con botón «Copiar» para llevarlo al portapapeles, y se muestra el campo **Días feriados** con los feriados que afectan el cálculo (o la leyenda «No hay días inhábiles en el periodo ni en la ventana de observación de tasa»).
+- Botones separados **Calcular**, **Recalcular** y **Detalle tasa**: «Calcular» consulta las tasas a la API; «Recalcular» (se habilita tras el primer cálculo) vuelve a calcular con los decimales, capital o margen actuales reutilizando las tasas ya consultadas, sin volver a llamar a la API; «Detalle tasa» (también se habilita tras calcular) abre en una ventana aparte las fórmulas del resultado, liberando espacio en la ventana principal.
+- En la pestaña TIIE, el texto **Token Banxico ↗** es un enlace que abre la página oficial donde se genera el token.
 - Desglose paso a paso del cálculo.
 
 ## Instalación
@@ -46,7 +48,7 @@ Interfaz gráfica:
 python lb_gui.py
 ```
 
-La interfaz tiene dos pestañas —**TIIE** y **SOFR**— con los mismos campos (fecha inicio, fecha fin como día de pago, saldo insoluto, margen, lookback, decimales de cálculo y de tasa). La pestaña TIIE incluye además el campo de token; SOFR no lo necesita. A la derecha se muestra el «Detalle tasa» con las fórmulas del resultado y, debajo, el «Desglose diario» y el «Cálculo de intereses». Usa **Calcular** para consultar tasas y **Recalcular** para repetir el cálculo con otros decimales, capital o margen sin consultar la API de nuevo (si cambias fechas o lookback, vuelve a pulsar «Calcular»).
+La interfaz tiene dos pestañas —**TIIE** y **SOFR**— con los mismos campos (fecha inicio, fecha fin como día de pago, saldo insoluto, margen, lookback, decimales de cálculo y de tasa). La pestaña TIIE incluye además el campo de token, cuyo texto **Token Banxico ↗** abre la página oficial para generarlo; SOFR no lo necesita. A la derecha se muestran el «Desglose diario» y el «Cálculo de intereses»; las fórmulas del resultado se abren en una ventana aparte con el botón **Detalle tasa**. Usa **Calcular** para consultar tasas y **Recalcular** para repetir el cálculo con otros decimales, capital o margen sin consultar la API de nuevo (si cambias fechas o lookback, vuelve a pulsar «Calcular»).
 
 ## Estructura
 

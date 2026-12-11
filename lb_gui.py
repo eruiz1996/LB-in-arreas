@@ -1,6 +1,7 @@
 import base64
 import io
 import tkinter as tk
+import webbrowser
 from datetime import datetime, timedelta
 from tkinter import messagebox, ttk
 
@@ -9,12 +10,15 @@ from matplotlib.figure import Figure
 from tkcalendar import Calendar
 
 from lb_in_arreas import (
+    CalendarioCNBV,
     calcular_desde_detalle,
     calcular_detalle,
-    feriados_del_periodo,
+    feriados_relevantes,
     obtener_tasas_banxico,
     obtener_tasas_sofr,
 )
+
+URL_TOKEN_BANXICO = "https://www.banxico.org.mx/SieAPIRest/service/v1/token"
 
 # Paleta de marca ERS (seccion A: herramientas de calculo y cruce de informacion)
 COMUN = {
@@ -109,7 +113,7 @@ class Pestana(tk.Frame):
         self.p = paleta
         self.con_token = con_token
         self._feriados = feriados
-        self._fotos = []
+        self._formulas = []
         self._ultimo = None
         self.intereses_texto = ""
         self._construir()
@@ -183,8 +187,16 @@ class Pestana(tk.Frame):
         ]
         fila = 4
         for label, key in campos:
-            tk.Label(izq, text=label, bg=p["fondo"], fg=p["texto"],
-                     font=("Segoe UI", 10)).grid(row=fila, column=0, padx=10, pady=4, sticky="e")
+            if key == "token":
+                lbl = tk.Label(
+                    izq, text="Token Banxico ↗", bg=p["fondo"], fg=p["info"],
+                    font=("Segoe UI", 10, "underline"), cursor="hand2",
+                )
+                lbl.grid(row=fila, column=0, padx=10, pady=4, sticky="e")
+                lbl.bind("<Button-1>", lambda ev: webbrowser.open(URL_TOKEN_BANXICO))
+            else:
+                tk.Label(izq, text=label, bg=p["fondo"], fg=p["texto"],
+                         font=("Segoe UI", 10)).grid(row=fila, column=0, padx=10, pady=4, sticky="e")
             v = tk.StringVar()
             self.vars[key] = v
             e = self._entry(izq, v, show="*" if key == "token" else "")
@@ -214,6 +226,15 @@ class Pestana(tk.Frame):
             cursor="hand2", command=self.on_recalcular,
         )
         self.btn_recalcular.pack(side="left")
+        self.btn_detalle = tk.Button(
+            marco_btns, text="Detalle tasa", state="disabled",
+            bg=p["campo"], fg=p["acento"], disabledforeground=p["borde"],
+            activebackground=p["resaltado"], activeforeground=p["acento"],
+            font=("Segoe UI", 10, "bold"), padx=14, pady=4, bd=0, relief="flat",
+            highlightthickness=1, highlightbackground=p["borde"],
+            cursor="hand2", command=self.abrir_detalle_tasa,
+        )
+        self.btn_detalle.pack(side="left", padx=(6, 0))
 
         resaltado = tk.Frame(izq, bg=p["resaltado"], highlightbackground=p["acento"],
                              highlightthickness=2, bd=0)
@@ -237,7 +258,8 @@ class Pestana(tk.Frame):
         resaltado.grid_columnconfigure(1, weight=1)
 
         marco_fer = tk.LabelFrame(
-            izq, text="Días feriados", font=("Segoe UI", 9, "bold"),
+            izq, text="Días feriados (periodo y observación de tasa)",
+            font=("Segoe UI", 9, "bold"),
             bg=p["fondo"], fg=p["acento_osc"], bd=1, relief="solid",
         )
         marco_fer.grid(row=fila_boton + 2, column=0, columnspan=3, sticky="we", padx=5, pady=(0, 6))
@@ -250,21 +272,8 @@ class Pestana(tk.Frame):
         )
         self.lbl_feriados.pack(anchor="w", fill="x", padx=8, pady=4)
 
-        tk.Label(
-            der, text="Detalle tasa", font=("Segoe UI", 14, "bold"),
-            fg=p["acento"], bg=p["fondo"],
-        ).grid(row=0, column=0, sticky="w", pady=(6, 12))
-        self.panel_latex = tk.Frame(der, bg=p["fondo"])
-        self.panel_latex.grid(row=1, column=0, sticky="new")
-        self.placeholder = tk.Label(
-            self.panel_latex,
-            text="Aquí se mostrarán los cálculos de la tasa\ndespués de pulsar Calcular.",
-            fg=p["ayuda"], bg=p["fondo"],
-        )
-        self.placeholder.grid(row=0, column=0, sticky="w")
-
         marcos = tk.Frame(der, bg=p["fondo"])
-        marcos.grid(row=2, column=0, sticky="new", pady=(14, 0))
+        marcos.grid(row=0, column=0, sticky="new", pady=(6, 0))
         marcos.grid_columnconfigure(0, weight=1)
         marcos.grid_columnconfigure(1, weight=1)
 
@@ -334,39 +343,69 @@ class Pestana(tk.Frame):
 
     def mostrar_latex(self, formulas):
         self._formulas = formulas
-        self._render_latex()
+        self.btn_detalle.config(state="normal")
 
-    def _render_latex(self):
-        formulas = getattr(self, "_formulas", None)
-        if not formulas:
+    def abrir_detalle_tasa(self):
+        """Abre una ventana aparte con las formulas LaTeX del calculo."""
+        if not self._formulas:
             return
-        for w in self.panel_latex.winfo_children():
-            w.destroy()
-        self._fotos = []
-        max_w = self.panel_latex.winfo_width()
-        if max_w < 100:
-            max_w = 900
-        for tex in formulas:
+        p = self.p
+        top = tk.Toplevel(self)
+        top.title(f"Detalle tasa — {self.metodo}")
+        top.configure(bg=p["fondo"])
+        top.geometry("1000x620")
+        top.minsize(560, 380)
+
+        tk.Label(
+            top, text=f"Detalle tasa — {self.metodo}", font=("Segoe UI", 14, "bold"),
+            fg=p["acento"], bg=p["fondo"],
+        ).pack(anchor="w", padx=20, pady=(16, 2))
+        tk.Label(
+            top, text="Fórmulas del cálculo con los valores actuales.",
+            font=("Segoe UI", 9), fg=p["ayuda"], bg=p["fondo"],
+        ).pack(anchor="w", padx=20, pady=(0, 8))
+
+        canvas = tk.Canvas(top, bg=p["fondo"], highlightthickness=0, bd=0)
+        scroll = ttk.Scrollbar(top, orient="vertical", command=canvas.yview)
+        panel = tk.Frame(canvas, bg=p["fondo"])
+        panel.bind(
+            "<Configure>",
+            lambda ev: canvas.configure(scrollregion=canvas.bbox("all")),
+        )
+        ventana = canvas.create_window((0, 0), window=panel, anchor="nw")
+        canvas.configure(yscrollcommand=scroll.set)
+        canvas.bind(
+            "<Configure>",
+            lambda ev: canvas.itemconfigure(ventana, width=ev.width),
+        )
+        canvas.pack(side="left", fill="both", expand=True, padx=(14, 0), pady=(0, 16))
+        scroll.pack(side="right", fill="y", pady=(0, 16))
+
+        top.update_idletasks()
+        ancho = max(canvas.winfo_width() - 24, 300)
+        fotos = []
+        for tex in self._formulas:
             try:
-                foto = latex_photo(tex, dpi=150)
-                if foto.width() > max_w:
-                    dpi = max(int(150 * max_w * 0.98 / foto.width()), 30)
+                foto = latex_photo(tex, dpi=160)
+                if foto.width() > ancho:
+                    dpi = max(int(160 * ancho * 0.98 / foto.width()), 30)
                     foto = latex_photo(tex, dpi=dpi)
             except Exception as e:
-                lbl = tk.Label(
-                    self.panel_latex, text=f"[Error al renderizar: {e}]",
-                    fg=self.p["acento_osc"], bg=self.p["fondo"],
-                )
-                lbl.grid(sticky="w", pady=4)
+                tk.Label(
+                    panel, text=f"[Error al renderizar: {e}]",
+                    fg=p["acento_osc"], bg=p["fondo"], wraplength=ancho,
+                ).pack(anchor="w", pady=6, padx=8)
                 continue
-            self._fotos.append(foto)
-            lbl = tk.Label(self.panel_latex, image=foto, bg=self.p["fondo"])
-            lbl.grid(sticky="w", pady=8)
+            fotos.append(foto)
+            tk.Label(panel, image=foto, bg=p["fondo"]).pack(anchor="w", pady=12, padx=8)
+        top._fotos = fotos
 
-    def _actualizar_feriados(self, inicio, final):
-        lista = feriados_del_periodo(inicio, final, self._feriados)
+    def _actualizar_feriados(self, inicio, final, lookback):
+        lista = feriados_relevantes(inicio, final, lookback, self._feriados)
         if not lista:
-            self.vars["feriados"].set("En el periodo seleccionado no hay días inhábiles")
+            self.vars["feriados"].set(
+                "No hay días inhábiles en el periodo ni en la ventana de observación de tasa."
+            )
             return
         texto = "\n".join(f"{d.strftime('%d/%m/%Y')} — {nombre}" for d, nombre in lista)
         self.vars["feriados"].set(texto)
@@ -394,8 +433,8 @@ class Pestana(tk.Frame):
             messagebox.showerror("Error", str(e))
             return
 
-        # Mostrar los dias feriados del periodo elegido (independiente del calculo).
-        self._actualizar_feriados(inicio, final)
+        # Mostrar los dias feriados del periodo y su ventana de observacion.
+        self._actualizar_feriados(inicio, final, lookback)
 
         obtener = (
             (lambda a, b: obtener_tasas_banxico(a, b, token))
@@ -541,7 +580,7 @@ class App(tk.Tk):
         self.contenido = tk.Frame(self, bg=COMUN["fondo"])
         self.contenido.pack(fill="both", expand=True)
 
-        self.tab_tiie = Pestana(self.contenido, "TIIE", PALETA_TIIE, True, holidays.Mexico())
+        self.tab_tiie = Pestana(self.contenido, "TIIE", PALETA_TIIE, True, CalendarioCNBV())
         self.tab_sofr = Pestana(self.contenido, "SOFR", PALETA_SOFR, False, holidays.US())
 
         self.btns = {}
@@ -567,13 +606,9 @@ class App(tk.Tk):
         if metodo == "TIIE":
             self.tab_tiie.pack(fill="both", expand=True)
             self.actual = metodo
-            self.update_idletasks()
-            self.tab_tiie._render_latex()
         else:
             self.tab_sofr.pack(fill="both", expand=True)
             self.actual = metodo
-            self.update_idletasks()
-            self.tab_sofr._render_latex()
 
         for m, btn in self.btns.items():
             p = PALETA_TIIE if m == "TIIE" else PALETA_SOFR

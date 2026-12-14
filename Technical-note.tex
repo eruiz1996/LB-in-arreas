@@ -1,0 +1,203 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish, mexico]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\geometry{margin=2.5cm}
+
+\title{Nota T\'ecnica: C\'alculo de la Tasa Compuesta\\ Compounded TIIE / SOFR in Arrears with $k$-Lookback}
+\author{Edgar Ruiz Tovar \\ ER $\Sigma$ --- Actuarial \& Data}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Esta nota documenta la metodolog\'ia, supuestos, convenciones de redondeo y limitaciones del programa \texttt{LB-in-arreas}. El objetivo es establecer una referencia auditable y reproducible para el c\'alculo de la tasa compuesta en arrears con Lookback, aplicable a cr\'editos sindicados. El programa implementa la variante \textbf{Compounded Rate con Lookback Without Observation Shift}, equivalente en ausencia de redondeos intermedios a la variante Compound Balance publicada por ARRC / New York Fed.
+\end{abstract}
+
+\section{Introducci\'on y motivaci\'on}
+
+En Back Office de cr\'editos sindicados se observan discrepancias en el c\'alculo de la tasa compuesta. Algunos sistemas calculan inter\'es diario como $i_t \cdot P_t$ y acumulan la suma. Eso es un promedio simple, no una tasa compuesta. Esta nota formaliza el c\'alculo correcto y los supuestos del programa.
+
+\section{Definiciones}
+
+Sea un periodo de intereses $[T_0, T_1)$, donde $T_0$ es fecha de inicio y $T_1$ es fecha de pago. Se define:
+
+\begin{itemize}[leftmargin=1.5cm]
+\item $d_c$: n\'umero de d\'ias calendario del periodo, $d_c = T_1 - T_0$.
+\item $d_b$: n\'umero de d\'ias h\'abiles del periodo.
+\item $\mathcal{D} = \{d_1, d_2, \dots, d_{d_b}\}$: d\'ias h\'abiles en $[T_0, T_1)$.
+\item $R_i$: tasa overnight observada aplicable al d\'ia $d_i$, expresada en decimal.
+\item $n_i$: n\'umero de d\'ias calendario para los cuales $R_i$ aplica. Para $i < d_b$, $n_i = d_{i+1} - d_i$. Para $i = d_b$, $n_{d_b} = T_1 - d_{d_b}$. T\'ipicamente $n_i = 1$, $n_i = 3$ de viernes a lunes, $n_i = 4$ en fines de semana largos.
+\item $P$: saldo insoluto, constante en el periodo (ver Supuesto 5).
+\item $m$: margen aplicable, expresado en decimal.
+\item $k$: Lookback en d\'ias h\'abiles.
+\end{itemize}
+
+\section{Metodolog\'ia: Lookback Without Observation Shift}
+
+\subsection{Observaci\'on}
+
+El Lookback es una metodolog\'ia de \textbf{observaci\'on}, no de capitalizaci\'on. Determina qu\'e tasa usar, no c\'omo componerla.
+
+Para cada d\'ia h\'abil $d_i$ del periodo, se toma la tasa publicada $k$ d\'ias h\'abiles antes:
+
+\begin{equation}
+R_i = R^{\text{pub}}\left( \text{desplazar}(d_i, -k) \right)
+\end{equation}
+
+donde $\text{desplazar}(d_i, -k)$ retrocede $k$ d\'ias h\'abiles seg\'un el calendario aplicable.
+
+Se utiliza \textbf{Lookback Without Observation Shift}: el peso $n_i$ corresponde al periodo de intereses, no al periodo de observaci\'on. Esta es la convenci\'on de ARRC para SOFR y de Banxico / GTTR para TIIE de Fondeo.
+
+Si para la fecha objetivo no existe tasa publicada (por ejemplo, d\'ia a\'un no publicado), el programa toma la \'ultima tasa publicada anterior o igual a la fecha objetivo. Si no existe ninguna, el c\'alculo se detiene con error.
+
+\subsection{Capitalizaci\'on: Compounded Rate}
+
+Se define el factor diario:
+
+\begin{equation}
+F_i = 1 + \frac{R_i \cdot n_i}{360}
+\end{equation}
+
+La tasa compuesta del periodo es:
+
+\begin{equation}
+R_{\text{comp}} = \left[ \prod_{i=1}^{d_b} F_i - 1 \right] \cdot \frac{360}{d_c}
+\end{equation}
+
+Esta es la f\'ormula implementada en \texttt{lb\_in\_arreas.py} en la funci\'on \texttt{calcular\_desde\_detalle}.
+
+\subsection{Equivalencia con Compound Balance}
+
+La variante Compound Balance de ARRC define el inter\'es acumulado $A_t$ como:
+
+\begin{equation}
+A_{t+1} - A'_t = i_t \cdot [P_t + A'_t], \quad \text{con } i_t = \frac{R_t \cdot n_t}{360}
+\end{equation}
+
+Por inducci\'on, al final del periodo:
+
+\begin{equation}
+A_{d_b} = P \cdot \left[ \prod_{i=1}^{d_b} (1 + i_i) - 1 \right]
+\end{equation}
+
+que es id\'entica a la Ecuaci\'on (3) multiplicada por $P \cdot d_c / 360$. Por lo tanto, ambas implementaciones son matem\'aticamente equivalentes si no se realizan redondeos intermedios y el saldo $P$ es constante.
+
+La diferencia pr\'actica surge cuando un sistema calcula $i_t \cdot P_t$ sin el t\'ermino $+ A'_t$. En ese caso se omite el inter\'es sobre inter\'es, es decir, todos los t\'erminos cruzados $i_i \cdot i_j$.
+
+\section{Fuentes de datos}
+
+\begin{itemize}
+\item \textbf{TIIE de Fondeo:} API SIE de Banxico, serie \texttt{SF331451}. Se requiere token de Banxico. Las tasas se reciben en porcentaje y se convierten a decimal dividiendo entre 100.
+\item \textbf{SOFR:} API de New York Fed, \texttt{markets.newyorkfed.org/api/rates/secured/sofr/search.json}. Campo \texttt{percentRate}. No requiere token.
+\item La ventana de consulta se ampl\'ia a $\max(90, 4k)$ d\'ias hacia atr\'as para garantizar historial suficiente para el Lookback.
+\end{itemize}
+
+\section{Calendarios}
+
+\begin{itemize}
+\item \textbf{TIIE:} Calendario CNBV / Banxico. Se implementa en la clase \texttt{CalendarioCNBV}, que extiende \texttt{holidays.Mexico} y agrega dos d\'ias en los que Banxico no publica tasa: 2 de noviembre (D\'ia de Muertos) y 12 de diciembre (Virgen de Guadalupe).
+\item \textbf{SOFR:} Calendario FED / EE.UU.
+\item Un d\'ia es h\'abil si es lunes a viernes y no est\'a en el calendario de feriados.
+\item El d\'ia de pago $T_1$ no forma parte del periodo de intereses. El periodo de intereses es $[T_0, T_1)$.
+\end{itemize}
+
+\section{Redondeo: supuestos del programa}
+
+El programa distingue dos par\'ametros de redondeo, configurables por el usuario en la GUI:
+
+\subsection{Redondeo de los factores diarios}
+
+Cada factor diario se redondea antes de multiplicarse:
+
+\begin{equation}
+F_i^{\text{red}} = \text{ROUND}\left(1 + \frac{R_i \cdot n_i}{360}, \, \text{dec\_calc}\right)
+\end{equation}
+
+\begin{equation}
+\text{Producto} = \prod_{i=1}^{d_b} F_i^{\text{red}}
+\end{equation}
+
+Valores por defecto en la GUI: $\text{dec\_calc} = 8$ para TIIE, $\text{dec\_calc} = 9$ para SOFR. Este redondeo es intencional y auditable: el Excel exportado reproduce el mismo producto con la funci\'on \texttt{PRODUCT()} sobre los factores redondeados.
+
+\subsection{Doble redondeo de la tasa final}
+
+El programa aplica \textbf{doble redondeo}, consistente con la pr\'actica de mercado:
+
+\begin{equation}
+R_{\text{comp, \%}}^{\text{red}} = \text{ROUND}(R_{\text{comp}} \cdot 100, \, \text{dec\_tasa})
+\end{equation}
+
+\begin{equation}
+R_{\text{final, \%}} = \text{ROUND}(R_{\text{comp, \%}}^{\text{red}} + m_{\%}, \, \text{dec\_tasa})
+\end{equation}
+
+donde $m_{\%}$ es el margen en puntos porcentuales.
+
+Valores por defecto: $\text{dec\_tasa} = 4$ para TIIE, $\text{dec\_tasa} = 5$ para SOFR.
+
+\textbf{Justificaci\'on:} Redondear la tasa compuesta antes de sumar el margen es pr\'actica habitual en contratos y sistemas de Back Office, porque la tasa compuesta se comunica y se valida como un n\'umero independiente antes de integrar el margen. Se documenta expl\'icitamente porque un c\'alculo que redondea una sola vez al final, $\text{ROUND}(R_{\text{comp}} + m, \text{dec\_tasa})$, puede diferir en $0.0001\%$. En saldos sindicados grandes, esa diferencia es material y debe ser trazable.
+
+\subsection{Intereses}
+
+\begin{equation}
+\text{Intereses} = P \cdot \frac{R_{\text{final, \%}}}{100} \cdot \frac{d_c}{360}
+\end{equation}
+
+El inter\'es se presenta con 2 decimales, pero el c\'alculo interno conserva la tasa redondeada seg\'un el apartado anterior. No se redondea inter\'es diario.
+
+\section{Supuestos y alcance}
+
+\begin{enumerate}[label=\textbf{S\arabic*.}, leftmargin=1.8cm]
+\item \textbf{Base de c\'alculo:} Actual/360 para TIIE de Fondeo y SOFR.
+\item \textbf{Saldo constante:} El saldo insoluto $P$ es constante durante todo el periodo $[T_0, T_1)$. 
+\item \textbf{Sin Paydown:} El programa \textbf{no} considera amortizaciones parciales (Paydowns), pagos parciales, ni cambios de saldo dentro del periodo. Esta es una delimitaci\'on intencional del alcance. El caso con Paydown requiere la variante Compound Balance con actualizaci\'on diaria de $P_t$, y ser\'a objeto de una extensi\'on futura.
+\item \textbf{Sin Payment Delay ni Lockout:} Solo se implementa Lookback Without Observation Shift. No se implementan Payment Delay, Observation Shift con desplazamiento de pesos, ni Lockout.
+\item \textbf{Tasas publicadas:} Se asume que las tasas obtenidas v\'ia API son las tasas oficiales publicadas. El programa no ajusta tasas por errores de publicaci\'on posteriores.
+\item \textbf{Precisi\'on num\'erica:} El c\'alculo se realiza en punto flotante (\texttt{float} de Python). El error de representaci\'on es del orden de $10^{-15}$, despreciable frente al redondeo documentado en la Secci\'on 6.
+\item \textbf{Rec\'alculo:} La funci\'on \texttt{calcular\_desde\_detalle} permite recalcular con nuevos decimales, capital o margen sin reconsultar la API. Si cambian $T_0$, $T_1$ o $k$, se requiere una nueva consulta, porque cambia el conjunto de tasas observadas.
+\end{enumerate}
+
+\section{Auditor\'ia: exportaci\'on a Excel}
+
+El archivo Excel contiene dos hojas:
+
+\begin{itemize}
+\item \textbf{Resumen:} Datos de entrada, $d_b$, $d_c$, producto de factores con \texttt{=PRODUCT()}, tasa calculada con \texttt{=ROUND((Producto-1)*360/d\_c*100, dec\_tasa)}, tasa integrada con \texttt{=ROUND()}, e intereses con \texttt{=Saldo * Tasa * d\_c / 360}. El archivo tiene \texttt{fullCalcOnLoad = True}, por lo que Excel recalcula al abrirlo.
+\item \textbf{Desglose diario:} Para cada $i$: d\'ia del periodo $d_i$, fecha de tasa observada, $R_i$ en \%, $n_i$, y factor $F_i^{\text{red}}$.
+\end{itemize}
+
+Esto permite que un tercero reproduzca el c\'alculo sin ejecutar el programa.
+
+\section{Ejemplo num\'erico ilustrativo}
+
+Saldo $P = \$1{,}000{,}000{,}000$ MXN, $R_{\text{comp}} = 6.50\%$, $d_c = 91$ d\'ias, margen $0\%$:
+
+\begin{align*}
+\text{Inter\'es simple} &= P \cdot R \cdot \frac{d_c}{360} = \$16{,}430{,}555.56 \\
+\text{Inter\'es compuesto} &= P \cdot \left[ \prod (1 + i_i) - 1 \right] = \$16{,}564{,}771.75 \\
+\text{Diferencia} &= \$134{,}216.19
+\end{align*}
+
+La diferencia corresponde a los t\'erminos cruzados $\sum_{i<j} i_i i_j$, omitidos por el c\'alculo simple.
+
+\section{Referencias}
+
+\begin{itemize}
+\item Banco de M\'exico, Grupo de Trabajo de Tasas de Referencia (GTTR). TIIE de Fondeo compuesta in arrears. F\'ormula de producto y convenciones para OIS y deuda ligada a TIIE de Fondeo.
+\item Alternative Reference Rates Committee (ARRC), Federal Reserve Bank of New York. Compounded SOFR in Arrears, m\'etodo Compound Balance.
+\item ISDA 2021 Definitions. Compounded setting in arrears, tasa RFR observada y compuesta diariamente.
+\item Banco de M\'exico, SIE API. Serie SF331451, TIIE de Fondeo a un d\'ia h\'abil bancario.
+\item Federal Reserve Bank of New York, Markets Group. SOFR API, campo \texttt{percentRate}.
+\end{itemize}
+
+\section{Repositorio}
+
+C\'odigo fuente: \url{https://github.com/eruiz1996/LB-in-arreas/tree/main}
+
+\end{document}

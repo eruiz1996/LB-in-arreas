@@ -13,11 +13,11 @@ Programa para calcular intereses bajo la metodología de tasa **Lookback in Arre
 - Obtención de tasas vía APIs:
   - **TIIE**: `GET https://www.banxico.org.mx/SieAPIRest/service/v1/series/SF331451/datos/{ini}/{fin}` (requiere el token que se genera en la [página oficial de la SIE-API de Banxico](https://www.banxico.org.mx/SieAPIRest/service/v1/token); fechas de respuesta en formato `dd/mm/aaaa`).
   - **SOFR**: `GET https://markets.newyorkfed.org/api/rates/secured/sofr/search.json?startDate=aaaa-mm-dd&endDate=aaaa-mm-dd` (sin token; fechas de respuesta en formato `aaaa-mm-dd`).
-- Tasa compuesta capitalizando diariamente:
+- Tasa compuesta capitalizando en cada día hábil del periodo:
 
   $$\text{Tasa}=\left[\prod _{i=1}^{d_{b}}\left(1+\frac{R_{i}\times n_{i}}{N}\right)-1\right]\times \frac{N}{d_{c}}$$
 
-- Redondeo configurable: decimales de cálculo (factores) y decimales de tasa, con valores por defecto 8/4 en TIIE y 9/5 en SOFR.
+- Redondeo configurable: decimales de cálculo (factores) y decimales de tasa, con valores por defecto 8/4 en TIIE y 9/5 en SOFR. La tasa compuesta se redondea **antes** de sumar el margen y la tasa integrada se vuelve a redondear (doble redondeo); los intereses se calculan con esa tasa integrada.
 - Intereses con base 360 días (convención ACT/360).
 - Desplazamiento del lookback por **días hábiles del calendario**: para cada día del periodo se toma la tasa publicada `lookback` días hábiles antes, sin exigir que el propio día ya tenga tasa publicada (por ejemplo, si el último día del periodo aún no se ha publicado).
 - Campo **Días feriados** que incluye tanto los feriados del periodo con intereses como los de la ventana de observación de tasas (desde la fecha de observación del primer día del periodo hasta su último día), de modo que se ven, por ejemplo, el feriado del periodo y el inhábil que desplaza la tasa de su primer día.
@@ -26,6 +26,10 @@ Programa para calcular intereses bajo la metodología de tasa **Lookback in Arre
 - El archivo `.xlsx` incluye dos hojas: **Resumen** (periodo, saldo insoluto, margen, tasa calculada, tasa integrada, días e intereses) y **Desglose diario** (día del periodo, tasa publicada, R, n_i y factor). Los factores, el producto, las tasas y los intereses quedan como fórmulas de Excel para poder revisar el cálculo dentro del archivo.
 - En la pestaña TIIE, el texto **Token Banxico ↗** es un enlace que abre la página oficial donde se genera el token.
 - Desglose paso a paso del cálculo.
+
+## Documentación técnica
+
+La metodología completa —definiciones, fórmula, equivalencia con la variante Compound Balance de ARRC/NY Fed, fuentes de datos, calendarios, doble redondeo, supuestos y limitaciones— está en [`Technical-note.tex`](Technical-note.tex). Supuestos principales: saldo constante, sin paydowns, sin Payment Delay ni Lockout, base ACT/360 y Lookback Without Observation Shift.
 
 ## Instalación
 
@@ -58,6 +62,7 @@ La interfaz tiene dos pestañas —**TIIE** y **SOFR**— con los mismos campos 
 - `lb_brand.py` — recursos de marca: logo de la barra e icono de la ventana.
 - `lb_excel.py` — exportación del resumen y desglose diario a `.xlsx`.
 - `assets/` — imágenes del logo ERS y guía de recursos de marca.
+- `Technical-note.tex` — nota técnica con la metodología, los supuestos y las limitaciones del cálculo.
 - `requirements.txt` — dependencias.
 
 ## Licencia

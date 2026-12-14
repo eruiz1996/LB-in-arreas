@@ -3,3 +3,9 @@ __pycache__/
 in.txt
 .venv/
 LinkedIn/
+*.aux
+*.log
+*.out
+*.synctex.gz
+*.fls
+*.fdb_latexmk

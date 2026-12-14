@@ -6,6 +6,7 @@
 \usepackage{hyperref}
 \usepackage{booktabs}
 \usepackage{enumitem}
+\usepackage{needspace}
 \geometry{margin=2.5cm}
 
 \title{Nota T\'ecnica: C\'alculo de la Tasa Compuesta\\ Compounded TIIE / SOFR in Arrears with $k$-Lookback}
@@ -70,14 +71,14 @@ La tasa compuesta del periodo es:
 R_{\text{comp}} = \left[ \prod_{i=1}^{d_b} F_i - 1 \right] \cdot \frac{360}{d_c}
 \end{equation}
 
-Esta es la f\'ormula implementada en \texttt{lb\_in\_arreas.py} en la funci\'on \texttt{calcular\_desde\_detalle}.
+Esta f\'ormula se implementa en \texttt{lb\_in\_arreas.py}, funci\'on \texttt{calcular\_desde\_detalle}.
 
 \subsection{Equivalencia con Compound Balance}
 
 La variante Compound Balance de ARRC define el inter\'es acumulado $A_t$ como:
 
 \begin{equation}
-A_{t+1} - A'_t = i_t \cdot [P_t + A'_t], \quad \text{con } i_t = \frac{R_t \cdot n_t}{360}
+A_{t+1} = A_t + i_t \cdot [P_t + A_t], \quad \text{con } i_t = \frac{R_t \cdot n_t}{360}, \; A_0 = 0
 \end{equation}
 
 Por inducci\'on, al final del periodo:
@@ -88,14 +89,14 @@ A_{d_b} = P \cdot \left[ \prod_{i=1}^{d_b} (1 + i_i) - 1 \right]
 
 que es id\'entica a la Ecuaci\'on (3) multiplicada por $P \cdot d_c / 360$. Por lo tanto, ambas implementaciones son matem\'aticamente equivalentes si no se realizan redondeos intermedios y el saldo $P$ es constante.
 
-La diferencia pr\'actica surge cuando un sistema calcula $i_t \cdot P_t$ sin el t\'ermino $+ A'_t$. En ese caso se omite el inter\'es sobre inter\'es, es decir, todos los t\'erminos cruzados $i_i \cdot i_j$.
+La diferencia pr\'actica surge cuando un sistema calcula $i_t \cdot P_t$ sin el t\'ermino $+ i_t \cdot A_t$. En ese caso se omite el inter\'es sobre inter\'es, es decir, todos los t\'erminos cruzados $i_i \cdot i_j$.
 
 \section{Fuentes de datos}
 
 \begin{itemize}
 \item \textbf{TIIE de Fondeo:} API SIE de Banxico, serie \texttt{SF331451}. Se requiere token de Banxico. Las tasas se reciben en porcentaje y se convierten a decimal dividiendo entre 100.
-\item \textbf{SOFR:} API de New York Fed, \texttt{markets.newyorkfed.org/api/rates/secured/sofr/search.json}. Campo \texttt{percentRate}. No requiere token.
-\item La ventana de consulta se ampl\'ia a $\max(90, 4k)$ d\'ias hacia atr\'as para garantizar historial suficiente para el Lookback.
+\item \textbf{SOFR:} API de New York Fed, \url{https://markets.newyorkfed.org/api/rates/secured/sofr/search.json}. Campo \texttt{percentRate}. No requiere token.
+\item La ventana de consulta se ampl\'ia para garantizar historial suficiente para el Lookback: se solicita desde la fecha m\'as temprana entre $T_0 - \max(60, 3k)$ y $(T_1 - 1) - \max(90, 4k)$.
 \end{itemize}
 
 \section{Calendarios}
@@ -174,14 +175,15 @@ El archivo Excel contiene dos hojas:
 
 Esto permite que un tercero reproduzca el c\'alculo sin ejecutar el programa.
 
+\needspace{13\baselineskip}
 \section{Ejemplo num\'erico ilustrativo}
 
-Saldo $P = \$1{,}000{,}000{,}000$ MXN, $R_{\text{comp}} = 6.50\%$, $d_c = 91$ d\'ias, margen $0\%$:
+Saldo $P = \$1{,}000{,}000{,}000$ MXN, $R = 6.50\%$ constante, $d_c = 91$ d\'ias calendario y margen $0\%$. Se asume un periodo de 13 semanas sin feriados: $d_b = 65$ d\'ias h\'abiles, con 52 d\'ias con $n_i = 1$ y 13 viernes con $n_i = 3$.
 
 \begin{align*}
 \text{Inter\'es simple} &= P \cdot R \cdot \frac{d_c}{360} = \$16{,}430{,}555.56 \\
-\text{Inter\'es compuesto} &= P \cdot \left[ \prod (1 + i_i) - 1 \right] = \$16{,}564{,}771.75 \\
-\text{Diferencia} &= \$134{,}216.19
+\text{Inter\'es compuesto} &= P \cdot \left[ \prod_{i=1}^{d_b} (1 + i_i) - 1 \right] = \$16{,}563{,}479.90 \\
+\text{Diferencia} &= \$132{,}924.34
 \end{align*}
 
 La diferencia corresponde a los t\'erminos cruzados $\sum_{i<j} i_i i_j$, omitidos por el c\'alculo simple.

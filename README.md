@@ -29,7 +29,7 @@ Programa para calcular intereses bajo la metodología de tasa **Lookback in Arre
 
 ## Documentación técnica
 
-La metodología completa —definiciones, fórmula, equivalencia con la variante Compound Balance de ARRC/NY Fed, fuentes de datos, calendarios, doble redondeo, supuestos y limitaciones— está en [`Technical-note.tex`](Technical-note.tex). Supuestos principales: saldo constante, sin paydowns, sin Payment Delay ni Lockout, base ACT/360 y Lookback Without Observation Shift.
+La metodología completa —definiciones, fórmula, equivalencia con la variante Compound Balance de ARRC/NY Fed, fuentes de datos, calendarios, doble redondeo, supuestos y limitaciones— está en [`Technical-note.pdf`](Technical-note.pdf) (versión compilada) y [`Technical-note.tex`](Technical-note.tex) (fuente LaTeX). Supuestos principales: saldo constante, sin paydowns, sin Payment Delay ni Lockout, base ACT/360 y Lookback Without Observation Shift.
 
 ## Instalación
 
@@ -62,7 +62,8 @@ La interfaz tiene dos pestañas —**TIIE** y **SOFR**— con los mismos campos 
 - `lb_brand.py` — recursos de marca: logo de la barra e icono de la ventana.
 - `lb_excel.py` — exportación del resumen y desglose diario a `.xlsx`.
 - `assets/` — imágenes del logo ERS y guía de recursos de marca.
-- `Technical-note.tex` — nota técnica con la metodología, los supuestos y las limitaciones del cálculo.
+- `Technical-note.tex` — fuente LaTeX de la nota técnica con la metodología, los supuestos y las limitaciones del cálculo.
+- `Technical-note.pdf` — nota técnica compilada, lista para lectura y auditoría.
 - `requirements.txt` — dependencias.
 
 ## Licencia

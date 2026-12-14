@@ -75,9 +75,23 @@ def latex_photo(tex, dpi=150):
 def abrir_calendario(entry, titulo):
     top = tk.Toplevel()
     top.title(titulo)
+    top.configure(bg=COMUN["tab_unsel"])
     top.grab_set()
     hoy = datetime.now()
-    cal = Calendar(top, date_pattern="yyyy-mm-dd", year=hoy.year, month=hoy.month, day=hoy.day)
+    cal = Calendar(
+        top, date_pattern="yyyy-mm-dd", year=hoy.year, month=hoy.month,
+        day=hoy.day, font=("Segoe UI", 13), showweeknumbers=False,
+        background=COMUN["fondo"], foreground=COMUN["texto"],
+        headersbackground=COMUN["tab_unsel"], headersforeground="#FFFFFF",
+        selectbackground=COMUN["tab_unsel"], selectforeground="#FFFFFF",
+        normalbackground=COMUN["campo"], normalforeground=COMUN["texto"],
+        weekendbackground=COMUN["fondo"], weekendforeground=COMUN["texto"],
+        othermonthbackground=COMUN["resaltado"],
+        othermonthforeground=COMUN["borde"],
+        othermonthwebackground=COMUN["resaltado"],
+        othermonthweforeground=COMUN["borde"],
+        bordercolor=COMUN["tab_unsel"],
+    )
     cal.pack(padx=10, pady=10)
 
     def seleccionar():
@@ -85,9 +99,11 @@ def abrir_calendario(entry, titulo):
         entry.insert(0, cal.get_date())
         top.destroy()
 
-    tk.Button(top, text="Aceptar", bg="#0F3D3E", fg="#FFFFFF",
-              activebackground="#0A2C2D", activeforeground="#FFFFFF",
-              command=seleccionar).pack(pady=5)
+    tk.Button(
+        top, text="Aceptar", bg=COMUN["resaltado"], fg=COMUN["tab_unsel"],
+        activebackground=COMUN["campo"], activeforeground=COMUN["tab_unsel"],
+        bd=0, padx=16, pady=4, cursor="hand2", command=seleccionar,
+    ).pack(pady=(0, 10))
 
 
 def formatear_capital(entry):
